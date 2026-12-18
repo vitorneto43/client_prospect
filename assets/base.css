@@ -4,6 +4,7 @@
   --line:light-dark(#e3e6f2,#2a2f4a);--pri:#3b3bf5;--pri2:light-dark(#ecebff,#25245e);--acc:#ff5a36;--ok:#12a150;--warn:#e8a200;--bad:#e0383e;
   --r:14px;--shadow:0 8px 30px light-dark(rgba(20,24,60,.08),rgba(0,0,0,.35))}
 *{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
 html{scroll-padding-top:80px}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Plus Jakarta Sans",system-ui,sans-serif;overflow-x:clip}
 h1,h2,h3{line-height:1.1;margin:0}
