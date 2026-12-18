@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Client Prospect — Painel</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/assets/base.css">
+<link rel="stylesheet" href="/assets/app.css">
+</head>
+<body>
+
+<!-- ===== Telas de acesso ===== -->
+<div id="auth" class="auth" hidden>
+  <div class="auth-side">
+    <a class="logo" href="/"><i>CP</i>Client Prospect</a>
+    <h1>Encontre empresas, aborde com IA e feche no CRM.</h1>
+    <p>Mais de 280 nichos, contatos completos e um funil de vendas pronto.</p>
+  </div>
+  <div class="auth-box">
+    <form id="f-login" data-view="login">
+      <h2>Entrar</h2>
+      <label>E-mail<input type="email" id="l-email" autocomplete="email" required></label>
+      <label>Senha<input type="password" id="l-pass" autocomplete="current-password" required></label>
+      <button class="btn pri" type="submit">Entrar</button>
+      <div class="links"><a href="#esqueci">Esqueci minha senha</a><a href="#cadastro">Criar conta</a></div>
+    </form>
+    <form id="f-signup" data-view="cadastro" hidden>
+      <h2>Criar conta grátis</h2>
+      <label>Seu nome<input type="text" id="s-name" autocomplete="name" required></label>
+      <label>Nome da empresa<input type="text" id="s-company" autocomplete="organization"></label>
+      <label>E-mail<input type="email" id="s-email" autocomplete="email" required></label>
+      <label>Senha (mínimo 6 caracteres)<input type="password" id="s-pass" autocomplete="new-password" minlength="6" required></label>
+      <button class="btn pri" type="submit">Criar conta</button>
+      <div class="links"><a href="#login">Já tenho conta</a></div>
+    </form>
+    <form id="f-forgot" data-view="esqueci" hidden>
+      <h2>Recuperar senha</h2>
+      <p class="muted">Enviaremos um link para você criar uma nova senha.</p>
+      <label>E-mail<input type="email" id="r-email" autocomplete="email" required></label>
+      <button class="btn pri" type="submit">Enviar link</button>
+      <div class="links"><a href="#login">Voltar para o login</a></div>
+    </form>
+    <form id="f-reset" data-view="nova-senha" hidden>
+      <h2>Criar nova senha</h2>
+      <label>Nova senha<input type="password" id="n-pass" autocomplete="new-password" minlength="6" required></label>
+      <button class="btn pri" type="submit">Salvar nova senha</button>
+    </form>
+    <div id="auth-msg" class="msg" role="status" hidden></div>
+  </div>
+</div>
+
+<!-- ===== Aplicativo ===== -->
+<div id="app" class="shell" hidden>
+  <aside class="side">
+    <a class="logo" href="/app#painel"><i>CP</i><span>Client Prospect</span></a>
+    <nav id="nav">
+      <a href="#painel" data-v="painel">Painel</a>
+      <a href="#prospectar" data-v="prospectar">Prospectar</a>
+      <a href="#crm" data-v="crm">CRM</a>
+      <a href="#clientes" data-v="clientes">Clientes</a>
+      <a href="#config" data-v="config">Configurações</a>
+    </nav>
+    <div class="me"><span id="me-name"></span><button class="btn sm ghost" id="logout">Sair</button></div>
+  </aside>
+
+  <main class="main">
+    <!-- Painel -->
+    <section data-page="painel" hidden>
+      <div class="head"><div><h1>Painel</h1><p class="muted" id="dash-sub">Seus resultados de prospecção e vendas.</p></div>
+        <a class="btn pri" href="#prospectar">Nova prospecção</a></div>
+      <div class="kpis" id="kpis"></div>
+      <div class="grid2">
+        <div class="card"><h2>Funil de vendas</h2><div id="funnel" class="bars"></div></div>
+        <div class="card"><h2>Nichos com mais vendas</h2><div id="niches-chart" class="bars"></div></div>
+      </div>
+      <div class="grid2">
+        <div class="card"><h2>Próximas ações</h2><div id="next-actions" class="list"></div></div>
+        <div class="card"><h2>Atividade recente</h2><div id="recent" class="list"></div></div>
+      </div>
+    </section>
+
+    <!-- Prospectar -->
+    <section data-page="prospectar" hidden>
+      <div class="head"><div><h1>Prospectar empresas</h1><p class="muted">Escolha o nicho e a cidade. Depois salve as melhores no CRM.</p></div></div>
+      <form class="card search" id="f-search">
+        <label class="grow">Nicho<input id="q-niche" list="niche-list" placeholder="Ex.: Clínica odontológica" required autocomplete="off"></label>
+        <datalist id="niche-list"></datalist>
+        <label class="grow">Cidade<input id="q-city" placeholder="Ex.: Recife" required></label>
+        <label>UF<select id="q-uf"></select></label>
+        <label>Quantidade<select id="q-limit"><option>20</option><option selected>40</option><option>60</option></select></label>
+        <label>Fonte<select id="q-source"><option value="auto">Automática</option><option value="google">Google</option><option value="osm">OpenStreetMap (grátis)</option></select></label>
+        <button class="btn pri" id="b-search" type="submit">Buscar empresas</button>
+      </form>
+      <div class="chips" id="niche-groups"></div>
+      <div id="search-msg" class="msg" role="status" hidden></div>
+      <div class="card" id="results-card" hidden>
+        <div class="toolbar">
+          <strong id="res-count"></strong>
+          <span class="sp"></span>
+          <button class="btn sm" id="b-enrich">Buscar e-mails e WhatsApp nos sites</button>
+          <button class="btn sm" id="b-xls-res">Baixar Excel</button>
+          <button class="btn sm pri" id="b-save">Salvar selecionadas no CRM</button>
+        </div>
+        <div class="scroll"><table class="tbl" id="res-table"><thead><tr>
+          <th><input type="checkbox" id="chk-all" aria-label="Selecionar todas"></th><th>Empresa</th><th>Telefone</th><th>WhatsApp</th><th>E-mail</th><th>Endereço</th><th>Google</th>
+        </tr></thead><tbody></tbody></table></div>
+      </div>
+    </section>
+
+    <!-- CRM -->
+    <section data-page="crm" hidden>
+      <div class="head"><div><h1>CRM</h1><p class="muted">Arraste os cartões entre as etapas ou abra uma empresa para registrar contatos e vendas.</p></div>
+        <div class="row"><input id="crm-q" placeholder="Buscar empresa, nicho, cidade…" aria-label="Buscar no CRM"><button class="btn" id="b-xls-crm">Excel</button></div></div>
+      <div class="board" id="board"></div>
+    </section>
+
+    <!-- Clientes -->
+    <section data-page="clientes" hidden>
+      <div class="head"><div><h1>Clientes</h1><p class="muted">Empresas que já compraram de você.</p></div><button class="btn" id="b-xls-cli">Baixar Excel</button></div>
+      <div class="card"><div class="scroll"><table class="tbl" id="cli-table"><thead><tr><th>Cliente</th><th>Nicho</th><th>Cidade</th><th>Contato</th><th>Cliente desde</th><th>Total vendido</th></tr></thead><tbody></tbody></table></div></div>
+    </section>
+
+    <!-- Configurações -->
+    <section data-page="config" hidden>
+      <div class="head"><div><h1>Configurações</h1><p class="muted">A IA usa estas informações para escrever as abordagens.</p></div></div>
+      <form class="card form" id="f-config">
+        <label>Nome da sua empresa<input id="c-company"></label>
+        <label>O que você vende e qual problema resolve<textarea id="c-offer" placeholder="Ex.: Sistema de agendamento online que reduz faltas de pacientes em até 30% e envia lembretes pelo WhatsApp."></textarea></label>
+        <label>Tom das mensagens<select id="c-tone"><option>profissional e amigável</option><option>formal</option><option>descontraído</option><option>direto ao ponto</option></select></label>
+        <button class="btn pri" type="submit">Salvar</button>
+      </form>
+    </section>
+  </main>
+</div>
+
+<!-- Ficha da empresa (CRM) -->
+<div class="drawer" id="drawer" hidden>
+  <div class="drawer-bg" data-close></div>
+  <div class="drawer-box" role="dialog" aria-modal="true" aria-labelledby="d-name">
+    <div class="d-head"><div><h2 id="d-name"></h2><p class="muted" id="d-sub"></p></div><button class="btn sm ghost" data-close aria-label="Fechar">✕</button></div>
+    <div class="d-body" id="d-body"></div>
+  </div>
+</div>
+
+<div id="toast" class="toast" role="status" hidden></div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js" defer></script>
+<script src="/assets/niches.js"></script>
+<script src="/assets/app.js"></script>
+</body>
+</html>

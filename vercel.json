@@ -1,0 +1,8 @@
+{
+  "cleanUrls": true,
+  "functions": {
+    "api/search.js": { "maxDuration": 60 },
+    "api/enrich.js": { "maxDuration": 30 },
+    "api/ai.js": { "maxDuration": 60 }
+  }
+}

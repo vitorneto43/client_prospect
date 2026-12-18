@@ -1,0 +1,6 @@
+{
+  "name": "client-prospect",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=18" }
+}

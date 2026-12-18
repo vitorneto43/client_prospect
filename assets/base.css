@@ -1,0 +1,24 @@
+/* Client Prospect — estilos comuns */
+:root{color-scheme:light dark;
+  --bg:light-dark(#f5f6fb,#0d1020);--card:light-dark(#fff,#161a2e);--ink:light-dark(#0f1430,#eef0fb);--muted:light-dark(#5d6385,#a3a8c6);
+  --line:light-dark(#e3e6f2,#2a2f4a);--pri:#3b3bf5;--pri2:light-dark(#ecebff,#25245e);--acc:#ff5a36;--ok:#12a150;--warn:#e8a200;--bad:#e0383e;
+  --r:14px;--shadow:0 8px 30px light-dark(rgba(20,24,60,.08),rgba(0,0,0,.35))}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:80px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Plus Jakarta Sans",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{line-height:1.1;margin:0}
+a{color:var(--pri)}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:0 18px;border-radius:12px;border:1px solid var(--line);background:var(--card);font-weight:700;text-decoration:none;color:var(--ink)}
+.btn.pri{background:var(--pri);border-color:var(--pri);color:#fff}
+.btn.acc{background:var(--acc);border-color:var(--acc);color:#fff}
+.btn.ghost{background:transparent}
+.btn.sm{min-height:36px;padding:0 12px;font-size:14px;border-radius:10px}
+.btn:disabled{opacity:.5;cursor:not-allowed}
+input,select,textarea{width:100%;min-height:44px;border:1px solid var(--line);border-radius:12px;background:var(--card);padding:10px 12px;font-size:16px}
+textarea{min-height:110px;resize:vertical}
+label{display:grid;gap:6px;font-size:14px;font-weight:600;color:var(--muted)}
+:focus-visible{outline:3px solid color-mix(in srgb,var(--pri) 55%,transparent);outline-offset:2px}
+.scroll{overflow-x:auto}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
