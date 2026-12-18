@@ -86,7 +86,7 @@ const TAGS = [
   [/eletricista/, ['craft=electrician']], [/encanador/, ['craft=plumber']], [/marcenaria/, ['craft=carpenter']], [/serralheria/, ['craft=metal_construction']],
   [/igreja/, ['amenity=place_of_worship']], [/funer[aá]ria/, ['shop=funeral_directors']], [/estacionamento/, ['amenity=parking']], [/fot[oó]graf/, ['craft=photographer', 'shop=photo']],
 ];
-const MIRRORS = ["https://overpass-api.de/api/interpreter", "https://overpass.kumi.systems/api/interpreter", "https://overpass.private.coffee/api/interpreter"];
+const MIRRORS = ["https://maps.mail.ru/osm/tools/overpass/api/interpreter", "https://overpass-api.de/api/interpreter", "https://overpass.private.coffee/api/interpreter"];
 const UA = { "User-Agent": "ClientProspect/1.0 (+https://clientprospect.vercel.app)" };
 
 async function osm(niche, city, state, max) {
@@ -115,7 +115,7 @@ async function osm(niche, city, state, max) {
     if (left < 8000) break;
     try {
       const r = await fetchWithTimeout(url, { method: "POST", headers: { ...UA, "Content-Type": "application/x-www-form-urlencoded" }, body: "data=" + encodeURIComponent(q) }, Math.min(24000, left));
-      if (r.ok) { j = await r.json(); break; }
+      if (r.ok) { const txt = await r.text(); if (txt.trim().startsWith("{")) { j = JSON.parse(txt); break; } lastErr = "servidor com erro"; continue; }
       lastErr = "status " + r.status;
     } catch (err) { lastErr = err.name === "AbortError" ? "demorou demais" : err.message; }
   }

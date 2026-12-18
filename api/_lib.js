@@ -128,11 +128,16 @@ export async function sendMail(to, subject, html) {
 // Telefone brasileiro: descobre se é celular (provável WhatsApp) e monta o número com 55
 export function phoneInfo(raw) {
   if (!raw) return { phone: "", whatsapp: "" };
-  let d = String(raw).replace(/\D/g, "").replace(/^0+/, "");
-  if (!d.startsWith("55") && (d.length === 10 || d.length === 11)) d = "55" + d;
-  const local = d.startsWith("55") ? d.slice(4) : d;
-  const mobile = local.length === 9 && local[0] === "9";
-  return { phone: String(raw).trim(), whatsapp: mobile ? d : "" };
+  // pode vir mais de um número ("81 3463-1111; 81 99457-5222"): mostra o primeiro e usa o celular como WhatsApp
+  const nums = String(raw).split(/[;,/]|\s{2,}/).map(x => x.trim()).filter(Boolean);
+  let whatsapp = "";
+  for (const n of nums) {
+    let d = n.replace(/\D/g, "").replace(/^0+/, "");
+    if (!d.startsWith("55") && (d.length === 10 || d.length === 11)) d = "55" + d;
+    const local = d.startsWith("55") ? d.slice(4) : d;
+    if (local.length === 9 && local[0] === "9") { whatsapp = d; break; }
+  }
+  return { phone: nums[0] || "", whatsapp };
 }
 export async function fetchWithTimeout(url, opts = {}, ms = 8000) {
   const c = new AbortController(); const t = setTimeout(() => c.abort(), ms);
