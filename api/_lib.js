@@ -61,10 +61,13 @@ export function checkPassword(pw, stored) {
   const got = crypto.scryptSync(pw, Buffer.from(salt, "hex"), 64);
   return crypto.timingSafeEqual(got, Buffer.from(h, "hex"));
 }
+// Segredo dos logins: usa JWT_SECRET se existir; senão, deriva um segredo do endereço do banco (que já é secreto).
 function secret() {
-  const s = process.env.JWT_SECRET;
-  if (!s || s.length < 24) throw new Error("Configure JWT_SECRET na Vercel (uma frase longa e aleatória, 32+ caracteres).");
-  return s;
+  const s = (process.env.JWT_SECRET || "").trim();
+  if (s.length >= 24) return s;
+  const db = process.env.DATABASE_URL || process.env.POSTGRES_URL;
+  if (db) return crypto.createHash("sha256").update("client-prospect-jwt:" + db).digest("hex");
+  throw new Error("Banco não configurado: conecte o Neon na Vercel (Storage → Neon).");
 }
 const b64 = (b) => Buffer.from(b).toString("base64url");
 export function signToken(userId, days = 30) {
