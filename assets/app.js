@@ -12,7 +12,7 @@
 
   const STAGES = [["novo", "Novo"], ["contatado", "Contatado"], ["negociando", "Negociando"], ["proposta", "Proposta enviada"], ["ganho", "Ganho"], ["perdido", "Perdido"]];
   const STAGE_NAME = Object.fromEntries(STAGES);
-  const ACT = { nota: "Anotação", ligacao: "Ligação", whatsapp: "WhatsApp", email: "E-mail", reuniao: "Reunião", venda: "Venda", etapa: "Mudança de etapa", cliente: "Virou cliente" };
+  const ACT = { nota: "Anotação", ligacao: "Ligação", whatsapp: "WhatsApp", email: "E-mail", instagram: "Instagram", reuniao: "Reunião", venda: "Venda", etapa: "Mudança de etapa", cliente: "Virou cliente" };
   const UFS = "AC AL AP AM BA CE DF ES GO MA MT MS MG PA PB PR PE PI RJ RN RS RO RR SC SP SE TO".split(" ");
   const PLANS = [
     { id: "free", name: "Grátis", price: "R$ 0", items: ["50 empresas por mês", "CRM, painel e Excel", "Mensagens sugeridas"] },
@@ -92,6 +92,7 @@
   }
   function showUsage() { if (S.usage) $("#me-usage").textContent = `${S.usage.used}/${S.usage.limit} empresas no mês`; }
 
+const igHandle = u => { const m = /instagram\.com\/([^/?#]+)/i.exec(u || ""); return m ? "@" + m[1] : (u || ""); };
   /* ---------- painel ---------- */
   const salesOf = id => S.acts.filter(a => a.lead_id === id && a.type === "venda").reduce((s, a) => s + (Number(a.amount) || 0), 0);
   function renderDash() {
@@ -159,6 +160,7 @@
       <td>${r.phone ? `<a href="tel:${esc(r.phone.replace(/[^\d+]/g, ""))}">${esc(r.phone)}</a>` : "—"}</td>
       <td>${r.whatsapp ? `<a class="wa" href="https://wa.me/${esc(r.whatsapp)}" target="_blank" rel="noreferrer">WhatsApp</a>` : "—"}</td>
       <td>${r.email ? esc(r.email) : (r._enriching ? "buscando…" : "—")}</td>
+      <td>${r.instagram ? `<a class="ig" href="${esc(r.instagram)}" target="_blank" rel="noreferrer">${esc(igHandle(r.instagram))}</a>` : (r._enriching ? "buscando…" : "—")}</td>
       <td><small>${esc(r.address || "—")}</small></td>
       <td>${r.rating ? `${esc(r.rating)} ★<small>${esc(r.reviews || 0)} aval.</small>` : "—"}</td></tr>`).join("");
     const sel = S.results.filter(r => r._sel && !r._saved).length;
@@ -169,18 +171,18 @@
   $("#chk-all").onchange = e => { S.results.forEach(r => { if (!r._saved) r._sel = e.target.checked; }); renderResults(); };
 
   $("#b-enrich").onclick = async () => {
-    const todo = S.results.filter(r => r.website && (!r.email || !r.whatsapp));
+    const todo = S.results.filter(r => r.website && (!r.email || !r.whatsapp || !r.instagram));
     if (!todo.length) return toast("Nenhuma empresa com site para completar.");
     busy($("#b-enrich"), true, `Visitando ${todo.length} sites…`);
     let done = 0;
     const work = async r => {
       r._enriching = true;
       try { const x = await api("/api/enrich", { url: r.website }); r.email ||= x.email; r.whatsapp ||= x.whatsapp; r.instagram ||= x.instagram; r.facebook ||= x.facebook; } catch {}
-      r._enriching = false; done++; $("#b-enrich").textContent = `Visitando sites… ${done}/${todo.length}`; renderResults();
+      r._enriching = false; done++; $("#b-enrich").textContent = `Buscando contatos… ${done}/${todo.length}`; renderResults();
     };
     const queue = [...todo]; await Promise.all(Array.from({ length: 4 }, async () => { while (queue.length) await work(queue.shift()); }));
     busy($("#b-enrich"), false, "x");
-    toast(`Pronto: ${todo.filter(r => r.email).length} e-mails e ${todo.filter(r => r.whatsapp).length} WhatsApps encontrados.`);
+    toast(`Pronto: ${todo.filter(r => r.email).length} e-mails, ${todo.filter(r => r.whatsapp).length} WhatsApps e ${todo.filter(r => r.instagram).length} Instagrams encontrados.`);
   };
 
   $("#b-save").onclick = async () => {
@@ -220,7 +222,7 @@
       return `<div class="col" data-stage="${k}"><h3>${n} <span>${items.length}${sum ? " · " + brl(sum) : ""}</span></h3>
         ${items.slice(0, 200).map(l => `<button class="cardlead" draggable="true" data-id="${l.id}"><strong>${esc(l.name)}</strong>
           <small>${esc(l.niche || "")}${l.city ? " · " + esc(l.city) : ""}</small>
-          <span class="meta">${l.score != null ? `<span class="score">${l.score}</span>` : ""}${l.whatsapp ? `<small class="ok">WhatsApp</small>` : ""}${l.email ? "<small>e-mail</small>" : ""}${l.is_client ? `<small class="ok">cliente</small>` : ""}${Number(l.value) ? `<small>${brl(l.value)}</small>` : ""}</span></button>`).join("")}
+          <span class="meta">${l.score != null ? `<span class="score">${l.score}</span>` : ""}${l.whatsapp ? `<small class="ok">WhatsApp</small>` : ""}${l.email ? "<small>e-mail</small>" : ""}${l.instagram ? `<small class="igt">Instagram</small>` : ""}${l.is_client ? `<small class="ok">cliente</small>` : ""}${Number(l.value) ? `<small>${brl(l.value)}</small>` : ""}</span></button>`).join("")}
         ${items.length > 200 ? `<div class="empty">+${items.length - 200}: use a busca</div>` : ""}${!items.length ? `<div class="empty">Vazio</div>` : ""}</div>`;
     }).join("");
   }
@@ -266,6 +268,7 @@
         ${wa ? `<a class="btn sm pri" data-contact="whatsapp" href="${esc(wa)}" target="_blank" rel="noreferrer">WhatsApp</a>` : ""}
         ${l.phone ? `<a class="btn sm" data-contact="ligacao" href="tel:${esc(l.phone.replace(/[^\d+]/g, ""))}">Ligar</a>` : ""}
         ${mail ? `<a class="btn sm" data-contact="email" href="${esc(mail)}">E-mail</a>` : ""}
+        ${l.instagram ? `<a class="btn sm ig-btn" data-contact="instagram" href="${esc(l.instagram)}" target="_blank" rel="noreferrer">Instagram</a>` : ""}
         ${l.website ? `<a class="btn sm" href="${esc(l.website)}" target="_blank" rel="noreferrer">Site</a>` : ""}
         ${l.maps_url ? `<a class="btn sm" href="${esc(l.maps_url)}" target="_blank" rel="noreferrer">Mapa</a>` : ""}
       </div>
@@ -291,14 +294,14 @@
       <dl class="facts">
         <dt>Telefone</dt><dd>${esc(l.phone || "—")}</dd><dt>WhatsApp</dt><dd>${esc(l.whatsapp || "—")}</dd>
         <dt>E-mail</dt><dd>${esc(l.email || "—")}</dd><dt>Endereço</dt><dd>${esc(l.address || "—")}</dd>
-        <dt>Instagram</dt><dd>${l.instagram ? `<a href="${esc(l.instagram)}" target="_blank" rel="noreferrer">${esc(l.instagram.replace(/^https?:\/\//, ""))}</a>` : "—"}</dd>
+        <dt>Instagram</dt><dd>${l.instagram ? `<a href="${esc(l.instagram)}" target="_blank" rel="noreferrer">${esc(igHandle(l.instagram))}</a>` : "—"}</dd>
         <dt>Avaliações</dt><dd>${l.rating ? `${esc(l.rating)} ★ (${esc(l.reviews || 0)})` : "—"}</dd>
       </dl>
       <button class="btn sm ghost" id="d-edit" style="justify-self:start">Editar contatos</button>
       <form class="card" id="d-act" style="margin:0;display:grid;gap:10px">
         <h2 style="margin:0">Registrar contato ou venda</h2>
         <div class="search" style="gap:10px">
-          <label style="flex:1 1 140px">Tipo<select id="a-type">${["nota", "ligacao", "whatsapp", "email", "reuniao", "venda"].map(t => `<option value="${t}">${ACT[t]}</option>`).join("")}</select></label>
+          <label style="flex:1 1 140px">Tipo<select id="a-type">${["nota", "ligacao", "whatsapp", "instagram", "email", "reuniao", "venda"].map(t => `<option value="${t}">${ACT[t]}</option>`).join("")}</select></label>
           <label style="flex:1 1 120px" id="a-amount-l" hidden>Valor da venda (R$)<input id="a-amount" type="number" min="0" step="0.01"></label>
         </div>
         <textarea id="a-text" placeholder="O que foi conversado? Próximos passos?" style="min-height:80px"></textarea>

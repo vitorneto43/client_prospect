@@ -148,3 +148,12 @@ export function siteUrl(req) {
   const host = req.headers["x-forwarded-host"] || req.headers.host || "localhost";
   return (host.startsWith("localhost") ? "http://" : "https://") + host;
 }
+
+// Instagram/Facebook podem vir como "@perfil", "perfil" ou URL completa: devolve sempre a URL
+export function socialUrl(v, site) {
+  if (!v) return "";
+  let x = String(v).trim().split(/[;\s]/)[0];
+  if (/^https?:\/\//i.test(x)) return x.replace(/\/$/, "");
+  x = x.replace(/^@/, "").replace(/^(www\.)?(instagram|facebook)\.com\//i, "").replace(/\/$/, "");
+  return x ? `https://${site}.com/${x}` : "";
+}

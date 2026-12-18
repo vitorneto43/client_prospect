@@ -117,3 +117,7 @@
 .plan.cur{border:2px solid var(--pri)}
 .plan h3{font-size:19px}.plan .price{font-size:32px;font-weight:800}.plan .price small{font-size:15px;color:var(--muted)}
 .plan ul{margin:0;padding-left:18px;color:var(--muted)}
+
+.ig{color:#d62976;font-weight:700;text-decoration:none;white-space:nowrap}
+.igt{color:#d62976;font-weight:700}
+.btn.ig-btn{background:linear-gradient(45deg,#f58529,#dd2a7b 55%,#8134af);border-color:transparent;color:#fff}

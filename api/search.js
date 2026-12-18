@@ -1,4 +1,4 @@
-import { body, requireUser, phoneInfo, fetchWithTimeout, usageOf, addUsage, PLANS, effectivePlan } from "./_lib.js";
+import { body, requireUser, phoneInfo, fetchWithTimeout, usageOf, addUsage, PLANS, effectivePlan, socialUrl } from "./_lib.js";
 
 // Busca empresas por nicho e cidade.
 // Padrão: OpenStreetMap (100% grátis). Opcional: Google Places, se houver GOOGLE_PLACES_API_KEY.
@@ -131,11 +131,11 @@ async function osm(niche, city, state, max) {
     out.push({
       source: "osm", source_id: el.type + "/" + el.id, name: t.name, niche, city, state, address: addr,
       phone: ph.phone, whatsapp: wa, email: t.email || t["contact:email"] || "", website: t.website || t["contact:website"] || "",
-      instagram: t["contact:instagram"] || "", facebook: t["contact:facebook"] || "", rating: null, reviews: null,
+      instagram: socialUrl(t["contact:instagram"] || t.instagram, "instagram"), facebook: socialUrl(t["contact:facebook"] || t.facebook, "facebook"), rating: null, reviews: null,
       maps_url: `https://www.openstreetmap.org/${el.type}/${el.id}`, category: t.shop || t.amenity || t.healthcare || t.office || t.craft || t.tourism || t.leisure || ""
     });
     if (out.length >= max) break;
   }
   return out;
 }
-const rank = t => (t.phone || t["contact:phone"] ? 2 : 0) + (t.website || t["contact:website"] ? 1 : 0) + (t.email || t["contact:email"] ? 1 : 0);
+const rank = t => (t["contact:instagram"] ? 1 : 0) + (t.phone || t["contact:phone"] ? 2 : 0) + (t.website || t["contact:website"] ? 1 : 0) + (t.email || t["contact:email"] ? 1 : 0);
