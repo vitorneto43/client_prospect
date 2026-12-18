@@ -4,6 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Client Prospect — Painel</title>
+<meta name="robots" content="noindex">
+<link rel="icon" href="/assets/icon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/assets/base.css">
@@ -15,7 +17,7 @@
 <div id="auth" class="auth" hidden>
   <div class="auth-side">
     <a class="logo" href="/"><i>CP</i>Client Prospect</a>
-    <h1>Encontre empresas, aborde com IA e feche no CRM.</h1>
+    <h1>Encontre empresas, aborde do seu jeito e feche no CRM.</h1>
     <p>Mais de 280 nichos, contatos completos e um funil de vendas pronto.</p>
   </div>
   <div class="auth-box">
@@ -60,9 +62,10 @@
       <a href="#prospectar" data-v="prospectar">Prospectar</a>
       <a href="#crm" data-v="crm">CRM</a>
       <a href="#clientes" data-v="clientes">Clientes</a>
+      <a href="#plano" data-v="plano">Plano</a>
       <a href="#config" data-v="config">Configurações</a>
     </nav>
-    <div class="me"><span id="me-name"></span><button class="btn sm ghost" id="logout">Sair</button></div>
+    <div class="me"><span id="me-name"></span><small id="me-usage"></small><button class="btn sm ghost" id="logout">Sair</button></div>
   </aside>
 
   <main class="main">
@@ -90,7 +93,7 @@
         <label class="grow">Cidade<input id="q-city" placeholder="Ex.: Recife" required></label>
         <label>UF<select id="q-uf"></select></label>
         <label>Quantidade<select id="q-limit"><option>20</option><option selected>40</option><option>60</option></select></label>
-        <label>Fonte<select id="q-source"><option value="auto">Automática</option><option value="google">Google</option><option value="osm">OpenStreetMap (grátis)</option></select></label>
+        <input type="hidden" id="q-source" value="auto">
         <button class="btn pri" id="b-search" type="submit">Buscar empresas</button>
       </form>
       <div class="chips" id="niche-groups"></div>
@@ -124,13 +127,23 @@
 
     <!-- Configurações -->
     <section data-page="config" hidden>
-      <div class="head"><div><h1>Configurações</h1><p class="muted">A IA usa estas informações para escrever as abordagens.</p></div></div>
+      <div class="head"><div><h1>Configurações</h1><p class="muted">O assistente usa estas informações para montar as mensagens sugeridas.</p></div></div>
       <form class="card form" id="f-config">
         <label>Nome da sua empresa<input id="c-company"></label>
         <label>O que você vende e qual problema resolve<textarea id="c-offer" placeholder="Ex.: Sistema de agendamento online que reduz faltas de pacientes em até 30% e envia lembretes pelo WhatsApp."></textarea></label>
         <label>Tom das mensagens<select id="c-tone"><option>profissional e amigável</option><option>formal</option><option>descontraído</option><option>direto ao ponto</option></select></label>
         <button class="btn pri" type="submit">Salvar</button>
       </form>
+      <div class="card form"><h2>Seus dados (LGPD)</h2><p class="muted" style="margin:0">Você pode baixar tudo em Excel no CRM e em Clientes. Excluir a conta apaga para sempre a conta, o CRM e o histórico.</p>
+        <button class="btn" id="b-delacc" style="color:var(--bad);justify-self:start">Excluir minha conta</button></div>
+    </section>
+
+    <!-- Plano -->
+    <section data-page="plano" hidden>
+      <div class="head"><div><h1>Seu plano</h1><p class="muted" id="plan-sub"></p></div></div>
+      <div class="card"><h2>Uso deste mês</h2><div class="bar"><span id="use-label"></span><i id="use-bar"></i><b id="use-pct"></b></div></div>
+      <div class="plans" id="plans"></div>
+      <p class="muted" style="font-size:14px">Pagamento seguro pelo Stripe, com cartão. Cancele quando quiser; o plano vale até o fim do mês pago.</p>
     </section>
   </main>
 </div>
@@ -146,9 +159,9 @@
 
 <div id="toast" class="toast" role="status" hidden></div>
 
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js" defer></script>
 <script src="/assets/niches.js"></script>
+<script src="/assets/assistant.js"></script>
 <script src="/assets/app.js"></script>
 </body>
 </html>

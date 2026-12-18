@@ -3,11 +3,19 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Client Prospect — Prospecção de clientes com IA</title>
-<meta name="description" content="Encontre empresas por nicho e cidade, com telefone, WhatsApp, e-mail e endereço. A IA escreve a abordagem e o CRM acompanha até a venda.">
+<title>Client Prospect: prospecção de clientes B2B por nicho, com WhatsApp e CRM</title>
+<meta name="description" content="Encontre empresas por nicho e cidade com telefone, WhatsApp, e-mail e endereço. Baixe em Excel e acompanhe cada negociação no CRM até a venda. Comece grátis.">
+<meta name="keywords" content="prospecção de clientes, lista de empresas, leads B2B, CRM, lista de empresas por nicho, gerar leads, prospecção ativa">
+<meta property="og:type" content="website"><meta property="og:title" content="Client Prospect: prospecção de clientes por nicho com CRM">
+<meta property="og:description" content="Empresas por nicho e cidade com telefone, WhatsApp e e-mail, CRM integrado e exportação para Excel. Comece grátis.">
+<meta property="og:image" content="/assets/og.png"><meta property="og:locale" content="pt_BR"><meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="/assets/icon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/assets/base.css">
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "SoftwareApplication", "name": "Client Prospect", "applicationCategory": "BusinessApplication", "operatingSystem": "Web", "inLanguage": "pt-BR", "description": "Prospecção de clientes B2B por nicho e cidade, com telefone, WhatsApp, e-mail, CRM integrado e exportação para Excel.", "offers": [{"@type": "Offer", "name": "Grátis", "price": "0", "priceCurrency": "BRL"}, {"@type": "Offer", "name": "Pro", "price": "97", "priceCurrency": "BRL"}, {"@type": "Offer", "name": "Empresa", "price": "297", "priceCurrency": "BRL"}], "publisher": {"@type": "Organization", "name": "Veiga Softwares", "url": "https://veigasoftwares.com.br"}}</script>
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "FAQPage", "mainEntity": [{"@type": "Question", "name": "O que é o Client Prospect?", "acceptedAnswer": {"@type": "Answer", "text": "É uma ferramenta de prospecção de clientes B2B: você escolhe o nicho e a cidade, vê as empresas com telefone, WhatsApp, e-mail e endereço e acompanha cada negociação em um CRM até a venda."}}, {"@type": "Question", "name": "De onde vêm os dados das empresas?", "acceptedAnswer": {"@type": "Answer", "text": "De fontes públicas, como o OpenStreetMap e os sites das próprias empresas. São dados de empresas, não de pessoas físicas."}}, {"@type": "Question", "name": "O Client Prospect envia mensagens em massa?", "acceptedAnswer": {"@type": "Answer", "text": "Não. Nós mostramos as empresas e organizamos o seu CRM. Você aborda cada empresa individualmente, pelo seu WhatsApp ou e-mail, respeitando a LGPD."}}, {"@type": "Question", "name": "Posso baixar a lista em Excel?", "acceptedAnswer": {"@type": "Answer", "text": "Sim. Dá para exportar qualquer busca, o CRM e a lista de clientes em planilha Excel."}}, {"@type": "Question", "name": "Preciso de cartão de crédito para começar?", "acceptedAnswer": {"@type": "Answer", "text": "Não. O plano Grátis libera 50 empresas por mês, sem cartão."}}]}</script>
+
 <style>
 .wrap{max-width:1200px;margin:0 auto;padding:0 20px}
 section{padding:72px 0}
@@ -29,7 +37,7 @@ h2{font-size:clamp(28px,4vw,42px);font-weight:800;letter-spacing:-.02em}
 </style>
 <header class="top"><div class="wrap">
   <a class="logo" href="/"><i>CP</i>Client Prospect</a>
-  <nav><a class="l" href="#como">Como funciona</a><a class="l" href="#recursos">Recursos</a><a class="l" href="#planos">Planos</a>
+  <nav><a class="l" href="#como">Como funciona</a><a class="l" href="#recursos">Recursos</a><a class="l" href="#planos">Planos</a><a class="l" href="/prospeccao">Nichos</a>
     <a class="btn sm ghost" href="/app">Entrar</a><a class="btn sm pri" href="/app#cadastro">Começar grátis</a></nav>
 </div></header>
 
@@ -57,7 +65,7 @@ h2{font-size:clamp(28px,4vw,42px);font-weight:800;letter-spacing:-.02em}
 <section class="hero"><div class="wrap">
   <div style="padding-bottom:56px">
     <h1>Pare de procurar clientes. Comece a vender para eles.</h1>
-    <p>Escolha o nicho e a cidade. O Client Prospect encontra as empresas com telefone, WhatsApp, e-mail e endereço, a IA escreve a primeira mensagem e o CRM acompanha até a venda.</p>
+    <p>Escolha o nicho e a cidade. O Client Prospect encontra as empresas com telefone, WhatsApp, e-mail e endereço, sugere a melhor abordagem e o CRM acompanha cada negociação até a venda.</p>
     <div class="cta"><a class="btn w" href="/app#cadastro">Criar conta grátis</a><a class="btn o" href="#como">Ver como funciona</a></div>
     <small>Sem cartão de crédito para começar.</small>
   </div>
@@ -70,7 +78,7 @@ h2{font-size:clamp(28px,4vw,42px);font-weight:800;letter-spacing:-.02em}
       <div class="kpi"><span>Vendas</span><strong>R$ 38 mil</strong></div>
     </div>
     <div class="mtable">
-      <div><span>Empresa</span><span>Contato</span><span>Cidade</span><span>IA</span></div>
+      <div><span>Empresa</span><span>Contato</span><span>Cidade</span><span>Nota</span></div>
       <div><span>Clínica Sorriso Vivo</span><span>WhatsApp, e-mail</span><span>Recife</span><span class="tag">92</span></div>
       <div><span>Barbearia Navalha</span><span>WhatsApp</span><span>Olinda</span><span class="tag">87</span></div>
       <div><span>Pet Center Amigo</span><span>Telefone, e-mail</span><span>Recife</span><span class="tag w">71</span></div>
@@ -92,7 +100,7 @@ h2{font-size:clamp(28px,4vw,42px);font-weight:800;letter-spacing:-.02em}
   <div class="steps">
     <div class="step"><b>1</b><h3>Escolha o nicho</h3><p>São mais de 280 nichos, de clínicas a transportadoras, em qualquer cidade do Brasil.</p></div>
     <div class="step"><b>2</b><h3>Receba os contatos</h3><p>Telefone, WhatsApp, e-mail, site, endereço e nota no Google de cada empresa.</p></div>
-    <div class="step"><b>3</b><h3>A IA aborda por você</h3><p>Ela dá uma nota a cada empresa e escreve uma mensagem personalizada para o seu produto.</p></div>
+    <div class="step"><b>3</b><h3>Aborde do seu jeito</h3><p>Cada empresa recebe uma nota de potencial e uma mensagem sugerida, que você envia pelo seu WhatsApp ou e-mail.</p></div>
     <div class="step"><b>4</b><h3>Feche no CRM</h3><p>Acompanhe cada conversa no funil, registre as vendas e transforme a empresa em cliente com um clique.</p></div>
   </div>
 </div></section>
@@ -111,15 +119,15 @@ h2{font-size:clamp(28px,4vw,42px);font-weight:800;letter-spacing:-.02em}
   <div class="eyebrow">Recursos</div>
   <h2>Tudo o que o seu time comercial precisa</h2>
   <div class="feat">
-    <div><h3>Busca por nicho e cidade</h3><p>Até 60 empresas por busca. Fontes: Google e OpenStreetMap.</p></div>
+    <div><h3>Busca por nicho e cidade</h3><p>Até 60 empresas por busca, em fontes públicas.</p></div>
     <div><h3>Contatos completos</h3><p>O sistema visita o site da empresa e encontra e-mail, WhatsApp, Instagram e Facebook.</p></div>
-    <div><h3>Nota de IA</h3><p>Cada empresa recebe uma nota de 0 a 100, com um resumo da oportunidade.</p></div>
-    <div><h3>Mensagem pronta</h3><p>A primeira mensagem de WhatsApp ou e-mail sai escrita para o seu produto, e você envia com um toque.</p></div>
+    <div><h3>Nota de potencial</h3><p>Cada empresa recebe uma nota de 0 a 100, conforme os canais de contato e a presença online.</p></div>
+    <div><h3>Mensagem sugerida</h3><p>Uma primeira mensagem de WhatsApp ou e-mail, montada com o nome da empresa e o seu produto. Você revisa e envia.</p></div>
     <div><h3>CRM com funil</h3><p>Etapas: Novo, Contatado, Negociando, Proposta, Ganho e Perdido. É só arrastar o cartão.</p></div>
     <div><h3>Clientes e vendas</h3><p>Um botão transforma a empresa em cliente e as vendas entram no histórico.</p></div>
     <div><h3>Painel de resultados</h3><p>Taxa de conversão, vendas, funil e os nichos que mais compram.</p></div>
     <div><h3>Exporta para Excel</h3><p>Baixe as listas de empresas e de clientes em planilha.</p></div>
-    <div><h3>Seus dados protegidos</h3><p>Cada conta só enxerga os próprios contatos.</p></div>
+    <div><h3>Sem disparo em massa</h3><p>Nós mostramos as empresas e você conversa com cada uma. Assim você fica dentro da LGPD e longe de bloqueios.</p></div>
   </div>
 </div></section>
 <div class="band"><div class="wrap">
@@ -143,11 +151,27 @@ h2{font-size:clamp(28px,4vw,42px);font-weight:800;letter-spacing:-.02em}
   <h2>Comece grátis e cresça no seu ritmo</h2>
   <div class="plans">
     <div class="plan"><h3>Grátis</h3><div class="price">R$ 0</div><ul><li>50 empresas por mês</li><li>CRM e painel</li><li>Exportação para Excel</li></ul><a class="btn" href="/app#cadastro">Começar</a></div>
-    <div class="plan hl"><span class="badge">Mais escolhido</span><h3>Pro</h3><div class="price">R$ 97 <small>/mês</small></div><ul><li>2.000 empresas por mês</li><li>Mensagens com IA ilimitadas</li><li>Busca de e-mail e WhatsApp nos sites</li><li>Suporte por WhatsApp</li></ul><a class="btn pri" href="/app#cadastro">Assinar o Pro</a></div>
-    <div class="plan"><h3>Empresa</h3><div class="price">R$ 297 <small>/mês</small></div><ul><li>10.000 empresas por mês</li><li>Vários vendedores</li><li>Treinamento da equipe</li></ul><a class="btn" href="/app#cadastro">Falar com vendas</a></div>
+    <div class="plan hl"><span class="badge">Mais escolhido</span><h3>Pro</h3><div class="price">R$ 97 <small>/mês</small></div><ul><li>2.000 empresas por mês</li><li>Mensagens sugeridas ilimitadas</li><li>Busca de e-mail e WhatsApp nos sites</li><li>Suporte por WhatsApp</li></ul><a class="btn pri" href="/app#cadastro">Assinar o Pro</a></div>
+    <div class="plan"><h3>Empresa</h3><div class="price">R$ 297 <small>/mês</small></div><ul><li>10.000 empresas por mês</li><li>Mensagens sugeridas ilimitadas</li><li>Suporte prioritário</li></ul><a class="btn" href="/app#cadastro">Falar com vendas</a></div>
   </div>
 </div></section>
 
+<style>
+.nlinks{display:flex;flex-wrap:wrap;gap:8px;margin-top:24px}.nlinks a{padding:9px 15px;border:1px solid var(--line);border-radius:99px;background:var(--card);text-decoration:none;color:var(--ink);font-weight:600;font-size:15px}.nlinks a:hover{border-color:var(--pri);color:var(--pri)}
+.faq details{border-bottom:1px solid var(--line);padding:16px 0}.faq summary{font-weight:700;font-size:17px;cursor:pointer}.faq p{color:var(--muted);margin:10px 0 0}
+footer a{color:var(--muted)}
+</style>
+<section id="nichos"><div class="wrap">
+  <div class="eyebrow">Nichos</div>
+  <h2>Listas de empresas para o seu mercado</h2>
+  <p class="lead">Veja como prospectar os segmentos mais procurados ou abra a lista com os 282 nichos.</p>
+  <div class="nlinks"><a href="/prospeccao/clinica-odontologica">Clínica odontológica</a><a href="/prospeccao/clinica-de-estetica">Clínica de estética</a><a href="/prospeccao/salao-de-beleza">Salão de beleza</a><a href="/prospeccao/barbearia">Barbearia</a><a href="/prospeccao/academia">Academia</a><a href="/prospeccao/restaurante">Restaurante</a><a href="/prospeccao/pizzaria">Pizzaria</a><a href="/prospeccao/pet-shop">Pet shop</a><a href="/prospeccao/oficina-mecanica">Oficina mecânica</a><a href="/prospeccao/imobiliaria">Imobiliária</a><a href="/prospeccao/escritorio-de-advocacia">Escritório de advocacia</a><a href="/prospeccao/contabilidade">Contabilidade</a><a href="/prospeccao/construtora">Construtora</a><a href="/prospeccao/escola-particular">Escola particular</a><a href="/prospeccao/hotel">Hotel</a><a href="/prospeccao/loja-de-roupas">Loja de roupas</a><a href="/prospeccao/farmacia">Farmácia</a><a href="/prospeccao/clinica-veterinaria">Clínica veterinária</a><a href="/prospeccao/energia-solar">Energia solar</a><a href="/prospeccao/transportadora">Transportadora</a><a href="/prospeccao/supermercado">Supermercado</a><a href="/prospeccao/auto-eletrica">Auto elétrica</a><a href="/prospeccao/agencia-de-marketing">Agência de marketing</a><a href="/prospeccao/psicologo">Psicólogo</a><a href="/prospeccao">Ver todos os nichos →</a></div>
+</div></section>
+<section class="faq" style="background:var(--card)"><div class="wrap" style="max-width:860px">
+  <div class="eyebrow">Perguntas frequentes</div>
+  <h2>Dúvidas sobre o Client Prospect</h2>
+  <details><summary>O que é o Client Prospect?</summary><p>É uma ferramenta de prospecção de clientes B2B: você escolhe o nicho e a cidade, vê as empresas com telefone, WhatsApp, e-mail e endereço e acompanha cada negociação em um CRM até a venda.</p></details><details><summary>De onde vêm os dados das empresas?</summary><p>De fontes públicas, como o OpenStreetMap e os sites das próprias empresas. São dados de empresas, não de pessoas físicas.</p></details><details><summary>O Client Prospect envia mensagens em massa?</summary><p>Não. Nós mostramos as empresas e organizamos o seu CRM. Você aborda cada empresa individualmente, pelo seu WhatsApp ou e-mail, respeitando a LGPD.</p></details><details><summary>Posso baixar a lista em Excel?</summary><p>Sim. Dá para exportar qualquer busca, o CRM e a lista de clientes em planilha Excel.</p></details><details><summary>Preciso de cartão de crédito para começar?</summary><p>Não. O plano Grátis libera 50 empresas por mês, sem cartão.</p></details>
+</div></section>
 <style>
 .final{background:var(--acc);color:#fff;text-align:center}
 .final p{font-size:18px;opacity:.95;max-width:620px;margin:14px auto 24px}
@@ -159,7 +183,7 @@ footer .wrap{display:flex;flex-wrap:wrap;gap:12px;justify-content:space-between}
   <p>Crie a conta, escolha um nicho e veja as primeiras empresas em menos de um minuto.</p>
   <a class="btn" style="background:#fff;color:var(--acc);border-color:#fff" href="/app#cadastro">Criar conta grátis</a>
 </div></section>
-<footer><div class="wrap"><span>© <span id="y"></span> Client Prospect · um produto Veiga Softwares</span><span>Dados de empresas obtidos de fontes públicas. Use com responsabilidade e respeite a LGPD.</span></div></footer>
+<footer><div class="wrap"><span>© <span id="y"></span> Client Prospect · um produto Veiga Softwares</span><span><a href="/prospeccao">Nichos</a> · <a href="/privacidade">Privacidade e LGPD</a> · <a href="/termos">Termos de uso</a></span></div></footer>
 <script>document.getElementById("y").textContent=new Date().getFullYear()</script>
 </body>
 </html>

@@ -1,18 +1,21 @@
-import { body, requireUser, phoneInfo, fetchWithTimeout } from "./_lib.js";
+import { body, requireUser, phoneInfo, fetchWithTimeout, usageOf, addUsage, PLANS, effectivePlan } from "./_lib.js";
 
 // Busca empresas por nicho e cidade.
-// Fonte 1: Google Places (mais completo; precisa de GOOGLE_PLACES_API_KEY).
-// Fonte 2: OpenStreetMap (grátis; menos dados).
+// Padrão: OpenStreetMap (100% grátis). Opcional: Google Places, se houver GOOGLE_PLACES_API_KEY.
 export default async function handler(req, res) {
   if (req.method !== "POST") return res.status(405).json({ error: "Use POST" });
   const user = await requireUser(req, res); if (!user) return;
   const { niche = "", city = "", state = "", limit = 60, source = "auto" } = body(req);
   if (!niche.trim() || !city.trim()) return res.status(400).json({ error: "Informe o nicho e a cidade." });
-  const max = Math.max(1, Math.min(Number(limit) || 60, 60));
+  const plan = effectivePlan(user), cap = PLANS[plan].limit;
+  const used = await usageOf(user.id).catch(() => 0);
+  if (used >= cap) return res.status(402).json({ error: `Você usou as ${cap} empresas do plano ${PLANS[plan].name} neste mês. Mude de plano para continuar.`, upgrade: true });
+  const max = Math.max(1, Math.min(Number(limit) || 60, 60, cap - used));
   try {
-    const useGoogle = source === "google" || (source === "auto" && process.env.GOOGLE_PLACES_API_KEY);
+    const useGoogle = (source === "google" || source === "auto") && !!process.env.GOOGLE_PLACES_API_KEY;
     const results = useGoogle ? await google(niche, city, state, max) : await osm(niche, city, state, max);
-    res.json({ source: useGoogle ? "google" : "osm", results });
+    if (results.length) await addUsage(user.id, results.length);
+    res.json({ source: useGoogle ? "google" : "osm", results, usage: { used: used + results.length, limit: cap } });
   } catch (e) {
     res.status(502).json({ error: e.message || "Falha na busca." });
   }

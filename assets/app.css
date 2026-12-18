@@ -107,3 +107,11 @@
 .form{display:grid;gap:14px;max-width:720px}
 .toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:12px 18px;border-radius:12px;z-index:60;font-weight:600;box-shadow:var(--shadow);max-width:90vw}
 .empty{padding:28px;text-align:center;color:var(--muted)}
+
+.me small{opacity:.75}
+.plans{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin-bottom:14px}
+@media(max-width:900px){.plans{grid-template-columns:minmax(0,1fr)}}
+.plan{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:20px;display:grid;gap:10px;align-content:start}
+.plan.cur{border:2px solid var(--pri)}
+.plan h3{font-size:19px}.plan .price{font-size:32px;font-weight:800}.plan .price small{font-size:15px;color:var(--muted)}
+.plan ul{margin:0;padding-left:18px;color:var(--muted)}

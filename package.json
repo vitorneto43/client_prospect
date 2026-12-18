@@ -2,5 +2,8 @@
   "name": "client-prospect",
   "private": true,
   "type": "module",
-  "engines": { "node": ">=18" }
+  "engines": { "node": ">=18" },
+  "dependencies": {
+    "@neondatabase/serverless": "0.10.4"
+  }
 }

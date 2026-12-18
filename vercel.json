@@ -1,8 +1,17 @@
 {
   "cleanUrls": true,
+  "rewrites": [
+    { "source": "/prospeccao/:slug", "destination": "/api/seo?slug=:slug" },
+    { "source": "/prospeccao", "destination": "/api/seo?page=nichos" },
+    { "source": "/sitemap.xml", "destination": "/api/seo?page=sitemap" },
+    { "source": "/robots.txt", "destination": "/api/seo?page=robots" }
+  ],
   "functions": {
     "api/search.js": { "maxDuration": 60 },
-    "api/enrich.js": { "maxDuration": 30 },
-    "api/ai.js": { "maxDuration": 60 }
-  }
+    "api/enrich.js": { "maxDuration": 30 }
+  },
+  "headers": [
+    { "source": "/assets/(.*)", "headers": [{ "key": "Cache-Control", "value": "public, max-age=3600" }] },
+    { "source": "/(.*)", "headers": [{ "key": "X-Content-Type-Options", "value": "nosniff" }, { "key": "Referrer-Policy", "value": "strict-origin-when-cross-origin" }] }
+  ]
 }
