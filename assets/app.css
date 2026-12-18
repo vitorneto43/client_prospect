@@ -41,7 +41,9 @@
   .side{position:sticky;height:auto;flex-direction:row;align-items:center;padding:10px 12px;gap:10px;z-index:30}
   .side .logo span{display:none}
   .side nav{display:flex;overflow-x:auto;gap:2px;flex:1}
-  .side nav a{white-space:nowrap;padding:9px 11px;font-size:14px}
+  .side nav a{white-space:nowrap;padding:9px 11px;font-size:14px;flex:none}
+  .shell{grid-template-rows:auto 1fr;align-content:start}
+  .me{display:flex;align-items:center;gap:6px}.me small{display:none}
   .me{margin:0}.me span{display:none}
   .main{padding:16px}
 }
