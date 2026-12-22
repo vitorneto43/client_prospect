@@ -89,7 +89,7 @@ async function cityName(typed) {
 }
 
 async function searches(terms, city) {
-  const key = norm(`v5|${terms.join("|")}|${city}`);
+  const key = norm(`v6|${terms.join("|")}|${city}`);
   const [old] = await q("select lista from topo_buscas where chave = $1 and em > now() - interval '7 days'", [key]);
   if (old) return old.lista;
   const [biz, ...more] = terms;
@@ -106,7 +106,7 @@ async function searches(terms, city) {
 
 const STOP = new Set("de da do das dos em no na nos nas para por com sem o a os as e ou que um uma ao".split(" "));
 export const words = (s) => norm(s).split(/[^a-z0-9]+/).filter((w) => w && !STOP.has(w));
-const stem = (w) => (/^\d+$/.test(w) || w.length < 5 ? w : w.slice(0, Math.max(4, w.length - 2)));
+const stem = (word) => { const w = word.length > 5 ? word.replace(/s$/, "") : word; return /^\d+$/.test(w) || w.length < 5 ? w : w.slice(0, Math.max(4, w.length - 2)); };
 
 /** O serviço de que a busca fala: todas as palavras dele aparecem inteiras ("softwaresul" não é "software"). */
 export function termIn(text, terms) {
