@@ -1,15 +1,16 @@
 import NICHES from "./_niches.js";
-import { siteUrl } from "./_lib.js";
 
 // SEO: uma página para cada nicho (/prospeccao/clinica-odontologica), o índice de nichos,
 // sitemap.xml e robots.txt. Cada página tem título, descrição, dados estruturados e links internos.
+// Endereço oficial: o Google precisa ver sempre o mesmo domínio, mesmo se a página abrir pelo endereço da Vercel
+const SITE = "https://www.clientprospect.online";
 export const slug = (s) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 const esc = (v) => String(v ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const BY_SLUG = new Map(NICHES.map(([n, g]) => [slug(n), { name: n, group: g }]));
 const CITIES = ["São Paulo", "Rio de Janeiro", "Belo Horizonte", "Brasília", "Salvador", "Fortaleza", "Recife", "Curitiba", "Porto Alegre", "Manaus", "Goiânia", "Belém", "Campinas", "Florianópolis", "Natal", "João Pessoa"];
 
 export default function handler(req, res) {
-  const site = siteUrl(req);
+  const site = SITE;
   const page = req.query.page, s = req.query.slug;
 
   if (page === "robots") {
@@ -17,11 +18,10 @@ export default function handler(req, res) {
     return res.send(`User-agent: *\nAllow: /\nDisallow: /app\nDisallow: /api/\n\nSitemap: ${site}/sitemap.xml\n`);
   }
   if (page === "sitemap") {
-    const today = new Date().toISOString().slice(0, 10);
     const urls = ["/", "/prospeccao", "/privacidade", "/termos", ...NICHES.map(([n]) => "/prospeccao/" + slug(n))];
     res.setHeader("Content-Type", "application/xml; charset=utf-8");
     res.setHeader("Cache-Control", "public, max-age=86400");
-    return res.send(`<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.map(u => `<url><loc>${site}${u}</loc><lastmod>${today}</lastmod><changefreq>${u === "/" ? "weekly" : "monthly"}</changefreq><priority>${u === "/" ? "1.0" : u === "/prospeccao" ? "0.9" : "0.7"}</priority></url>`).join("\n")}\n</urlset>`);
+    return res.send(`<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.map(u => `<url><loc>${site}${u}</loc><changefreq>${u === "/" ? "weekly" : "monthly"}</changefreq><priority>${u === "/" ? "1.0" : u === "/prospeccao" ? "0.9" : "0.7"}</priority></url>`).join("\n")}\n</urlset>`);
   }
 
   res.setHeader("Content-Type", "text/html; charset=utf-8");
