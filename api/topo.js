@@ -18,15 +18,18 @@ export default async function handler(req, res) {
   if (req.method === "OPTIONS") return res.status(204).end();
   if (req.method !== "POST") return fail(res, 405, "Use POST.");
   try {
-    const b = body(req), biz = clean(b.negocio, 50), city = clean(b.cidade, 50), site = clean(b.site, 200);
+    const b = body(req), biz = clean(b.negocio, 50), typed = clean(b.cidade, 50), site = clean(b.site, 200);
     if (biz.length < 3) return fail(res, 400, "Escreva o tipo de negócio, por exemplo: dentista.");
-    if (city.length < 2) return fail(res, 400, "Escreva a cidade.");
+    const services = clean(b.servicos, 200).split(/[,;]/).map((x) => x.trim()).filter((x) => x.length >= 3).slice(0, 5);
+    if (!services.length && VAGUE.test(norm(biz))) return fail(res, 400, `“${biz}” é amplo demais. Diga o que você vende, como “loja de roupas”, ou preencha os serviços.`);
+    if (typed.length < 2) return fail(res, 400, "Escreva a cidade.");
     let url = null;
     if (site) { url = parseSite(site); if (!url) return fail(res, 400, "Esse endereço de site não parece certo. Exemplo: www.suaempresa.com.br"); }
     if (!(await allowed(req))) return fail(res, 429, "Limite de análises de hoje atingido. Tente de novo amanhã.");
-    const [found, data] = await Promise.all([searches(biz, city), url ? readSite(url) : null]);
+    const city = await cityName(typed), terms = termsOf(biz, services);
+    const [found, data] = await Promise.all([searches(terms, city), url ? readSite(url) : null]);
     if (!found.length) return fail(res, 422, `Não achei pesquisas para “${biz}”. Tente um nome mais simples, como “dentista” ou “oficina mecânica”.`);
-    res.status(200).json(report({ biz, city, found, site: data }));
+    res.status(200).json(report({ biz, city, found, site: data, terms }));
   } catch (e) {
     fail(res, e.status || 500, e.status ? e.message : "Não consegui terminar a análise. Tente de novo em um minuto.");
   }
@@ -62,14 +65,41 @@ async function suggest(text) {
   return Array.isArray(d?.[1]) ? d[1].map(String) : [];
 }
 
-async function searches(biz, city) {
-  const key = norm(`v3|${biz}|${city}`);
+// Nome solto demais: o Google completaria com qualquer assunto
+const VAGUE = /^(lojas?|empresas?|servicos?|comercio|vendas?|consultoria|autonomo|negocios?|produtos?|online|internet|digital)$/;
+// Quem faz software não quer "softwares para arquitetura" (quem procura isso quer um programa pronto). O cliente dele procura assim:
+const TECH = /^(softwares?|sistemas?|aplicativos?|apps?|sites?|tecnologia|ti|programacao|programador|desenvolvedor(a|es)?|(empresa|fabrica|construtora|criacao|desenvolvimento|criador|desenvolvedor)a? (de |em )?(softwares?|sistemas?|aplicativos?|apps?|sites?|tecnologia|ti|web).*)$/;
+const TECH_TERMS = ["software sob medida", "empresa de software", "desenvolvimento de sistemas", "empresa que cria aplicativo", "criação de aplicativos", "criação de sites", "sistema para empresa"];
+const NOT_TECH = /\b(abertos?|multiplataforma|fatec|linguagens?|programas?|java|python|wordpress|wix|canva|android studio|figma|do zero|online|analise|tecnologo|engenharia|no code|operaciona\w+|informacao|mais usad\w+|ficha|contrato|modelo|template|ads|senac|senai|uninter|estacio|unopar|anhanguera|ead|notas?|bacharel\w*|grade|disciplina|livro|apostila|carreira|google|microsoft|iphone)\b/;
+
+/** Os serviços que vão ser pesquisados. O primeiro é o principal. */
+export function termsOf(biz, services = []) {
+  const tech = TECH.test(norm(biz));
+  const list = tech ? (services.length ? services : TECH_TERMS) : [biz, ...services], seen = new Set();
+  const out = list.filter((t) => { const k = norm(t); return seen.has(k) ? false : seen.add(k); });
+  return Object.assign(out, { tech });
+}
+
+// Escreve a cidade com os acentos certos (lista oficial do IBGE). Sem resposta, fica como a pessoa digitou.
+let cities;
+async function cityName(typed) {
+  cities ??= fetch("https://servicodados.ibge.gov.br/api/v1/localidades/municipios?view=nivelado", { signal: AbortSignal.timeout(5000) })
+    .then((r) => r.json()).then((l) => new Map(l.map((m) => [norm(m["municipio-nome"]), m["municipio-nome"]])));
+  try { return (await cities).get(norm(typed)) ?? typed; } catch { cities = undefined; return typed; }
+}
+
+async function searches(terms, city) {
+  const key = norm(`v4|${terms.join("|")}|${city}`);
   const [old] = await q("select lista from topo_buscas where chave = $1 and em > now() - interval '7 days'", [key]);
   if (old) return old.lista;
-  const seeds = [[`${biz} ${city}`, 10], [`${biz} em ${city} `, 8], [`${biz} preço ${city}`, 7], [`${biz} 24 horas ${city}`, 6], [`${biz} aberto`, 6], [`${biz} sábado`, 5], [`${biz} perto de mim`, 6], [`melhor ${biz} ${city}`, 5], [`${biz} para `, 4], [`quanto custa ${biz}`, 4], [biz, 4]];
+  const [biz, ...more] = terms;
+  const seeds = terms.tech
+    ? terms.flatMap((t) => [[t, 6], [`${t} ${city}`, 7], [`quanto custa ${t}`, 5]])
+    : [[`${biz} ${city}`, 10], [`${biz} em ${city} `, 8], [`${biz} preço ${city}`, 7], [`${biz} 24 horas ${city}`, 6], [`${biz} aberto`, 6], [`${biz} sábado`, 5], [`${biz} perto de mim`, 6], [`melhor ${biz} ${city}`, 5], [`${biz} para `, 4], [`quanto custa ${biz}`, 4], [biz, 4],
+      ...more.flatMap((t) => [[t, 6], [`${t} ${city}`, 7], [`quanto custa ${t}`, 5]])];
   const lists = await Promise.allSettled(seeds.map(([s]) => suggest(s)));
   if (lists.every((l) => l.status === "rejected")) throw oops(503, "O Google não respondeu agora. Tente de novo em alguns minutos.");
-  const out = rank(biz, city, seeds.map(([, w], i) => [lists[i].value ?? [], w]));
+  const out = rank(terms, city, seeds.map(([, w], i) => [lists[i].value ?? [], w]));
   if (out.length) await q("insert into topo_buscas (chave, lista) values ($1, $2) on conflict (chave) do update set lista = excluded.lista, em = now()", [key, JSON.stringify(out)]);
   return out;
 }
@@ -78,33 +108,41 @@ const STOP = new Set("de da do das dos em no na nos nas para por com sem o a os 
 export const words = (s) => norm(s).split(/[^a-z0-9]+/).filter((w) => w && !STOP.has(w));
 const stem = (w) => (/^\d+$/.test(w) || w.length < 5 ? w : w.slice(0, Math.max(4, w.length - 2)));
 
+/** O serviço de que a busca fala: todas as palavras dele aparecem inteiras ("softwaresul" não é "software"). */
+export function termIn(text, terms) {
+  const n = norm(text);
+  return terms.filter((t) => words(t).every((w) => new RegExp(`\\b${stem(w)}[a-z]{0,3}\\b`).test(n))).sort((a, b) => words(b).length - words(a).length)[0];
+}
+
 /** Junta as listas, tira o que não é cliente ou é de outra cidade e põe na frente o que o Google mais sugere. */
-export function rank(biz, city, lists) {
-  const c = norm(city), main = words(biz).map(stem), points = new Map();
+export function rank(terms, city, lists) {
+  const c = norm(city), points = new Map();
   for (const [list, weight] of lists) list.forEach((s, i) => {
-    const text = clean(s.replace(/[\/|]/g, " "), 80).toLowerCase(), n = norm(text);
-    if (NOT_CLIENT.test(n) || !main.every((w) => n.includes(w))) return;
+    const text = clean(s.replace(/[\/|]/g, " "), 80).toLowerCase(), n = norm(text), term = termIn(text, terms);
+    if (!term || NOT_CLIENT.test(n) || (terms.tech && NOT_TECH.test(n))) return;
     if (PLACES.some((p) => p !== c && !has(c, p) && has(n.replace(c, " "), p))) return;
     const id = words(n).sort().join(" "), old = points.get(id);
-    points.set(id, { text: old?.text ?? text, p: (old?.p ?? 0) + weight * (1 - i / 14) });
+    points.set(id, { text: old?.text ?? text, term, p: (old?.p ?? 0) + weight * (1 - i / 14) });
   });
   const all = [...points.values()].sort((a, b) => b.p - a.p), kept = [], perKind = {};
   for (const s of all) {
-    const k = intent(s.text, biz, city).kind;
+    const { kind } = intent(s.text, s.term, city), k = kind === "principal" ? "principal:" + s.term : kind;
     // "lilo oficina mecânica recife", "a oficina premium recife": nome de um concorrente, não uma busca pelo serviço
-    if (k === "lugar" && !norm(s.text).startsWith(norm(biz))) continue;
+    if (kind === "lugar" && !norm(s.text).startsWith(norm(s.term))) continue;
     perKind[k] = (perKind[k] ?? 0) + 1;
-    if (perKind[k] <= (k === "detalhe" ? 4 : 5)) kept.push(s.text);
-    if (kept.length === 16) break;
+    if (perKind[k] <= (kind === "detalhe" ? 4 : kind === "principal" ? 3 : 5)) kept.push({ text: s.text, term: s.term });
+    if (kept.length === 18) break;
   }
   return kept;
 }
 
+// Palavras que não mudam o serviço procurado: "empresa de software sob medida" = "software sob medida"
+const SAME = new Set("empresa empresas desenvolvimento desenvolver contratar criar criacao fazer servico servicos profissional".split(" "));
 const PLANS = /\b(unimed|bradesco|amil|sulamerica|sul america|hapvida|odontoprev|uniodonto|cassi|geap|convenio|plano|porto seguro|notredame|intermedica|golden cross|camed|saude caixa)\b/;
 /** O que a pessoa quer quando digita isso. "rest" é o que sobra além do negócio e da cidade. */
 export function intent(text, biz, city) {
   const n = norm(text), skip = new Set([...words(biz).map(stem), ...words(city).map(stem)]);
-  const rest = text.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter((w) => w && !STOP.has(norm(w)) && !skip.has(stem(norm(w)))), r = norm(rest.join(" "));
+  const rest = text.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter((w) => w && !STOP.has(norm(w)) && !skip.has(stem(norm(w))) && !SAME.has(norm(w))), r = norm(rest.join(" "));
   if (/perto de mim|proxim|aqui perto|perto daqui/.test(n)) return { kind: "mapa", rest };
   if (/\b(preco|precos|valor|valores|custa|custo|barat\w+|popular|promocao|orcamento|tabela)\b/.test(n)) return { kind: "preco", rest };
   if (/\b(24|24h|abert\w+|sabado|domingo|feriado|plantao|urgencia|emergencia|noite|hoje|agora|horario)\b/.test(n)) return { kind: "horario", rest };
@@ -191,7 +229,7 @@ async function readSite(url) {
   }
   const [robots, map, ...more] = await Promise.all([
     open(base.origin + "/robots.txt", 5000).catch(() => null), open(base.origin + "/sitemap.xml", 5000).catch(() => null),
-    ...next.slice(0, 10).map((u) => open(u, 7000).catch(() => null)),
+    ...next.slice(0, 20).map((u) => open(u, 7000).catch(() => null)),
   ]);
   const rtxt = robots?.status === 200 && !/<html/i.test(robots.text) ? robots.text : "";
   return {
@@ -219,7 +257,7 @@ const covers = (text, list) => { const n = " " + norm(text); return list.length 
 
 /** Uma página do site responde essa pesquisa? "pronto" = no título ou no H1; "fraco" = só no meio do texto. */
 export function coverage(text, biz, city, pages) {
-  const want = words(text).filter((w) => !/^(mim|perto|melhor|melhores|agora|hoje|proximo|proxima)$/.test(w));
+  const core = words(text).filter((w) => !SAME.has(w)), want = (core.length ? core : words(text)).filter((w) => !/^(mim|perto|melhor|melhores|agora|hoje|proximo|proxima)$/.test(w));
   if (pages.some((p) => covers(`${p.title} ${p.h1.join(" ")}`, want))) return "pronto";
   if (pages.some((p) => covers(`${p.title} ${p.h1.join(" ")} ${p.h2.join(" ")} ${p.text}`, want))) return "fraco";
   return "falta";
@@ -228,6 +266,7 @@ const IN = (city) => (/^rio de janeiro$/i.test(norm(city)) ? "no " : /^(bahia|se
 
 const FIX = {
   principal: (x) => ({ t: "Diga na página inicial o que você é e onde fica", w: "É a pesquisa mais importante. O Google precisa ler o serviço e a cidade logo no título.", s: ["Troque o título da página inicial pelo de baixo.", "Escreva a mesma ideia no título grande (H1) da página.", "Mostre endereço, telefone e bairros atendidos em texto, não só dentro de imagem."], title: `${x.B} ${x.em} | ${x.name}`, desc: `${x.B} ${x.em}. Veja serviços, endereço e horários e marque pelo WhatsApp.` }),
+  servico: (x) => ({ t: `Tenha uma página só para “${x.b}”`, w: "É assim que o cliente procura esse serviço. O nome dele precisa estar no título de uma página.", s: ["Explique o que você entrega, para quem e em quanto tempo.", "Mostre trabalhos feitos, com foto ou link, e um valor “a partir de”.", "Termine com o botão do WhatsApp."], title: `${x.B} ${x.em} | ${x.name}`, desc: `${x.B} ${x.em}: veja trabalhos feitos, prazos e valores e peça seu orçamento pelo WhatsApp.` }),
   preco: (x) => ({ t: "Crie uma página de preços", w: "Quem pesquisa preço está perto de comprar e clica em quem mostra valor.", s: ["Faça uma tabela com seus serviços e o valor de cada um, ou “a partir de”.", "Diga as formas de pagamento e o que está incluído.", "Ponha o botão do WhatsApp logo depois da tabela."], title: `${x.B} ${x.em}: preços e valores | ${x.name}`, desc: `Quanto custa ${x.b} ${x.em}: tabela com os valores, formas de pagamento e orçamento pelo WhatsApp.` }),
   horario: (x) => ({ t: "Mostre o horário de atendimento, com sábado e urgência", w: "Quem pesquisa isso precisa de atendimento agora.", s: ["Crie uma parte só de horários, com cada dia da semana escrito.", "Coloque o mesmo horário no Perfil da Empresa no Google. É dele que sai o “aberto agora”.", "Só escreva 24 horas, sábado ou plantão se você atende mesmo. Se não atende, deixe esta de lado."], title: `${x.B} ${x.em}: horários e atendimento | ${x.name}`, desc: `Horários de ${x.b} ${x.em}, dia por dia. Veja se está aberto e chame no WhatsApp.` }),
   convenio: (x) => ({ t: "Liste os convênios e planos que você aceita", w: "A pessoa já decidiu contratar e só quer saber quem aceita o plano dela.", s: [`Escreva em texto o nome de cada plano aceito${x.list ? `. As pessoas procuram por: ${x.list}` : ""}.`, "Explique como marcar usando o plano.", "Coloque só os planos que você aceita de verdade."], title: `${x.B} ${x.em}: convênios aceitos | ${x.name}`, desc: `Planos e convênios aceitos por ${x.name} ${x.em}. Confira o seu e marque pelo WhatsApp.` }),
@@ -245,23 +284,27 @@ export function brandOf(title, host) {
   return String(title ?? "").split(/\s*[|•·–—:]\s*|\s-\s/).find((x) => { const n = norm(x).replace(/[^a-z0-9]/g, ""); return n.length > 2 && (h.includes(n) || n.includes(h)); }) ?? "";
 }
 
-export function report({ biz, city, found, site }) {
+export function report({ biz, city, found, site, terms = termsOf(biz) }) {
   const pages = site?.pages ?? [], em = IN(city), brand = pages[0]?.name || brandOf(pages[0]?.title, site?.host) || "Nome da empresa";
-  const list = found.map((text, i) => {
-    const it = intent(text, biz, city);
-    const status = it.kind === "mapa" ? "mapa" : !site ? "sem-site" : coverage(text, biz, city, pages);
-    return { text, kind: it.kind, rest: it.rest.join(" "), status, order: i };
-  });
+  const all = pages.map((p) => `${p.title} ${p.h1.join(" ")} ${p.h2.join(" ")} ${p.text}`).join(" ");
+  const list = found.map(({ text, term }, i) => {
+    const it = intent(text, term, city);
+    // Assunto a mais ("para crianças", "de mobilidade urbana"): só vale se o site mostra que a empresa trabalha com isso
+    if (site && it.kind === "detalhe" && !covers(all, it.rest.map(norm))) return null;
+    const kind = it.kind === "principal" && (terms.tech || term !== terms[0]) ? "servico" : it.kind;
+    const status = kind === "mapa" ? "mapa" : !site ? "sem-site" : coverage(text, biz, city, pages);
+    return { text, term, kind, rest: it.rest.join(" "), status, order: i };
+  }).filter(Boolean);
   const groups = new Map();
   for (const s of list) {
     if (s.status === "pronto") continue;
-    const k = s.kind === "detalhe" ? "detalhe:" + s.text : s.kind;
+    const k = s.kind === "detalhe" ? "detalhe:" + s.text : s.kind === "servico" ? "servico:" + s.term : s.kind;
     groups.set(k, [...(groups.get(k) ?? []), s]);
   }
   const fixes = [...groups].map(([k, g]) => {
-    const kind = k.split(":")[0], b = biz.toLowerCase();
+    const kind = k.split(":")[0], b = g[0].term.toLowerCase();
     const f = FIX[kind]({ B: cap(b), b, em, name: clean(brand, 40), city: em.replace(/^\S+ /, ""), text: g[0].text, rest: g[0].rest, list: [...new Set(g.map((s) => s.rest).filter(Boolean))].join(", ") });
-    const value = { principal: 100, preco: 30, horario: 28, mapa: 26, convenio: 22, casa: 14, contato: 14, confianca: 10, lugar: 18, detalhe: 0 }[kind] + 20 - g[0].order;
+    const value = { principal: 100, servico: 40, preco: 30, horario: 28, mapa: 26, convenio: 22, casa: 14, contato: 14, confianca: 10, lugar: 18, detalhe: 0 }[kind] + 20 - g[0].order;
     return { titulo: f.t, porque: f.w, passos: f.s, novoTitulo: f.title, novaDescricao: f.desc, buscas: g.map((s) => s.text), v: value };
   }).sort((a, z) => z.v - a.v).map(({ v, ...f }) => f);
 
