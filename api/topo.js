@@ -51,7 +51,7 @@ async function allowed(req) {
 
 /* ---------- o que as pessoas pesquisam (sugestões do próprio Google) ---------- */
 // Quem pesquisa isto não quer contratar a empresa
-const NOT_CLIENT = /\b(salario|vagas?|emprego|curso|faculdade|estagio|concurso|desenho|png|logo|frases?|significado|cnpj|cbo|cnae|piso salarial|gratis|gratuit[oa]s?|sus|publico|jogo|filme|novela|fantasia|letra|download|instagram|facebook|tiktok|em ingles|como ser|quanto ganha|como se tornar|o que faz)\b/;
+const NOT_CLIENT = /\b(salario|vagas?|emprego|curso|faculdade|estagio|concurso|desenho|png|logo|frases?|significado|cnpj|cbo|cnae|piso salarial|gratis|gratuit[oa]s?|sus|publico|jogo|filme|novela|fantasia|letra|download|instagram|facebook|tiktok|em ingles|como ser|quanto ganha|como se tornar|o que faz|o que e|prompts?|ia|chatgpt|contribu\w+|exemplos?|pdf|tcc|resumo|historia|livres?|como fazer|passo a passo|sozinho|caseir[oa]|meme|musica|mei|codigo|jogos)\b/;
 const PLACES = "sao paulo|sp|rio de janeiro|rj|belo horizonte|bh|mg|brasilia|df|salvador|ba|fortaleza|ce|recife|pe|curitiba|pr|porto alegre|rs|manaus|am|goiania|go|belem|campinas|florianopolis|sc|natal|rn|joao pessoa|pb|maceio|al|aracaju|teresina|sao luis|vitoria|cuiaba|campo grande|guarulhos|osasco|santos|sorocaba|ribeirao preto|uberlandia|joinville|londrina|niteroi|sao goncalo|duque de caxias|nova iguacu|santo andre|sao bernardo|portugal|lisboa".split("|");
 const has = (text, w) => new RegExp(`(^|[^a-z0-9])${w.replace(/[^a-z0-9 ]/g, "")}([^a-z0-9]|$)`).test(text);
 
@@ -63,7 +63,7 @@ async function suggest(text) {
 }
 
 async function searches(biz, city) {
-  const key = norm(`${biz}|${city}`);
+  const key = norm(`v2|${biz}|${city}`);
   const [old] = await q("select lista from topo_buscas where chave = $1 and em > now() - interval '7 days'", [key]);
   if (old) return old.lista;
   const seeds = [[`${biz} ${city}`, 10], [`${biz} em ${city} `, 8], [`${biz} preço ${city}`, 7], [`${biz} 24 horas ${city}`, 6], [`${biz} aberto`, 6], [`${biz} sábado`, 5], [`${biz} perto de mim`, 6], [`melhor ${biz} ${city}`, 5], [`${biz} para `, 4], [`quanto custa ${biz}`, 4], [biz, 4]];
@@ -82,7 +82,7 @@ const stem = (w) => (/^\d+$/.test(w) || w.length < 5 ? w : w.slice(0, Math.max(4
 export function rank(biz, city, lists) {
   const c = norm(city), main = words(biz).map(stem), points = new Map();
   for (const [list, weight] of lists) list.forEach((s, i) => {
-    const text = clean(s, 80).toLowerCase(), n = norm(text);
+    const text = clean(s.replace(/[\/|]/g, " "), 80).toLowerCase(), n = norm(text);
     if (NOT_CLIENT.test(n) || !main.every((w) => n.includes(w))) return;
     if (PLACES.some((p) => p !== c && !has(c, p) && has(n.replace(c, " "), p))) return;
     const id = words(n).sort().join(" "), old = points.get(id);
@@ -92,7 +92,7 @@ export function rank(biz, city, lists) {
   for (const s of all) {
     const k = intent(s.text, biz, city).kind;
     perKind[k] = (perKind[k] ?? 0) + 1;
-    if (perKind[k] <= 5) kept.push(s.text);
+    if (perKind[k] <= (k === "detalhe" ? 4 : 5)) kept.push(s.text);
     if (kept.length === 16) break;
   }
   return kept;
@@ -237,11 +237,17 @@ const FIX = {
   detalhe: (x) => ({ t: `Responda a quem procura “${x.text}”`, w: `Além de ${x.b}, a pessoa quer “${x.rest}”.`, s: ["Se você oferece isso, crie uma página só para o assunto, com o que é, preço e fotos.", "Ponha no título da página as palavras que a pessoa digitou e a sua cidade.", "Se não tem a ver com você, ignore."], title: `${cap(x.text)} ${x.em} | ${x.name}`, desc: "" }),
 };
 
+/** Nome da empresa: o pedaço do título que combina com o endereço do site */
+export function brandOf(title, host) {
+  const h = norm(host).replace(/^www\./, "").split(".")[0].replace(/[^a-z0-9]/g, "");
+  return String(title ?? "").split(/\s*[|•·–—:]\s*|\s-\s/).find((x) => { const n = norm(x).replace(/[^a-z0-9]/g, ""); return n.length > 2 && (h.includes(n) || n.includes(h)); }) ?? "";
+}
+
 export function report({ biz, city, found, site }) {
-  const pages = site?.pages ?? [], em = IN(city), brand = pages[0]?.name || "Nome da empresa";
+  const pages = site?.pages ?? [], em = IN(city), brand = pages[0]?.name || brandOf(pages[0]?.title, site?.host) || "Nome da empresa";
   const list = found.map((text, i) => {
     const it = intent(text, biz, city);
-    const status = !site ? "sem-site" : it.kind === "mapa" ? "mapa" : coverage(text, biz, city, pages);
+    const status = it.kind === "mapa" ? "mapa" : !site ? "sem-site" : coverage(text, biz, city, pages);
     return { text, kind: it.kind, rest: it.rest.join(" "), status, order: i };
   });
   const groups = new Map();
