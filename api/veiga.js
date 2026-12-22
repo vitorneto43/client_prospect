@@ -14,6 +14,11 @@ const PRODUCTS = ["Doom", "Search to Sold", "Photo to Talk", "Lixo na Hora", "Re
   "PV Ambiental", "Ainulon", "ATS Inteligente", "Vision Market", "We Love PDF", "FX", "Empreenda!", "Software sob medida"];
 const STAGES = ["novo", "conversando", "vendido", "perdido"];
 const EVENTS = ["abriu", "interesse", "link"];
+const VISITS = ["visita", "clique", "video"];
+const HOME = "Página inicial";
+const POSTS = { "ainulon": "Ainulon", "client-prospect": "Client Prospect", "empreenda": "Empreenda!", "real-condominimo": "Real Condominimo",
+  "search-to-sold": "Search to Sold", "sob-medida": "Software sob medida", "we-love-pdf": "We Love PDF" };
+const BOTS = /bot|crawl|spider|slurp|preview|headless|lighthouse|facebookexternalhit|whatsapp\/|curl|python|wget|monitor/i;
 // Clientes que o Veiguinha procura. "parar" = pediu para não ser chamado (vale para todos os softwares)
 const PSTAGES = ["novo", "enviado", "respondeu", "negociando", "ganho", "perdido", "parar"];
 const DAILY = 30;          // primeiros contatos por dia: protege o seu número de bloqueio e evita spam
@@ -39,6 +44,9 @@ function schema() {
       next_action date, note text, checked boolean not null default false, created_at timestamptz not null default now(),
       unique (product, source, source_id))`);
     await q("alter table vs_sales add column if not exists prospect_id uuid references vs_prospects on delete set null");
+    await q(`create table if not exists vs_visits (
+      day date not null, who text not null, action text not null, item text not null, source text not null, device text not null,
+      at timestamptz not null default now(), primary key (day, who, action, item))`);
     await q(`create table if not exists vs_limits (key text primary key, count integer not null, until timestamptz not null)`);
   })().catch(e => { ready = null; throw e; }));
 }
@@ -55,6 +63,34 @@ function visitor(req) {
   const ip = req.headers["x-real-ip"] || String(req.headers["x-forwarded-for"] || "").split(",")[0].trim() || "?";
   const salt = process.env.DATABASE_URL || process.env.POSTGRES_URL || "";
   return crypto.createHash("sha256").update(ip + salt + new Date().toISOString().slice(0, 10)).digest("hex").slice(0, 24);
+}
+// Visitas: um código por pessoa por dia. No dia seguinte ele muda, então ninguém é seguido de um dia para o outro
+const recife = () => new Date().toLocaleDateString("sv-SE", { timeZone: "America/Recife" });
+function dayCode(req, day) {
+  const ip = req.headers["x-real-ip"] || String(req.headers["x-forwarded-for"] || "").split(",")[0].trim() || "?";
+  const salt = process.env.DATABASE_URL || process.env.POSTGRES_URL || "";
+  return crypto.createHash("sha256").update(["visita", ip, req.headers["user-agent"] || "", salt, day].join("|")).digest("hex").slice(0, 24);
+}
+function sourceOf(ref, tag, ua) {
+  const h = (String(tag || "") + " " + String(ref || "")).toLowerCase();
+  const list = [["instagram", "Instagram"], ["whatsapp", "WhatsApp"], ["wa.me", "WhatsApp"], ["facebook", "Facebook"], ["fb.", "Facebook"], ["youtu", "YouTube"], ["tiktok", "TikTok"],
+    ["linkedin", "LinkedIn"], ["lnkd.in", "LinkedIn"], ["ainulon", "Ainulon"], ["mail", "E-mail"], ["google", "Google"], ["bing.", "Bing"], ["twitter", "X"]];
+  if (/^\s*(t\.co|x\.com)$/.test(h)) return "X";
+  if (!h.trim()) return /instagram/i.test(ua) ? "Instagram" : /FBAN|FBAV/.test(ua) ? "Facebook" : "Link direto";
+  if (!tag && /(^|\s)(www\.)?veigasoftwares\.com\.br$/.test(h)) return "Link direto";
+  return list.find(([k]) => h.includes(k))?.[1] || "Outros sites";
+}
+async function visits() {
+  const day = recife(), from = "$1::date - 29";
+  const [days, sources, devices, items, [chat], [first]] = await Promise.all([
+    q(`select to_char(day, 'YYYY-MM-DD') as day, count(distinct who)::int as total from vs_visits where day >= ${from} group by day order by day`, [day]),
+    q(`select source as name, count(*)::int as total from (select distinct on (day, who) source from vs_visits where day >= ${from} order by day, who, at) f group by source order by 2 desc`, [day]),
+    q(`select device as name, count(*)::int as total from (select distinct on (day, who) device from vs_visits where day >= ${from} order by day, who, at) f group by device order by 2 desc`, [day]),
+    q(`select action, item, count(*)::int as total from vs_visits where day >= ${from} group by action, item`, [day]),
+    q(`select count(distinct sid)::int as total from vs_events where type = 'abriu' and (created_at at time zone 'America/Recife')::date >= ${from}`, [day]),
+    q("select to_char(min(day), 'YYYY-MM-DD') as day from vs_visits")
+  ]);
+  return { today: day, since: first.day, days, sources, devices, items, chat: chat.total };
 }
 const text = (v, n) => String(v ?? "").trim().slice(0, n);
 const sha = (t) => crypto.createHash("sha256").update(t).digest();
@@ -83,6 +119,18 @@ export default async function handler(req, res) {
       await q("insert into vs_events (sid, type, product) values ($1, $2, $3) on conflict do nothing", [sid, b.type, product]);
       return res.json({ ok: true });
     }
+    if (b.action === "visita") {
+      const ua = String(req.headers["user-agent"] || ""), post = POSTS[text(b.post, 40)];
+      const item = b.type === "visita" ? (b.post ? post : HOME) : PRODUCTS.includes(b.product) ? b.product : null;
+      if (!VISITS.includes(b.type) || !item) return fail(res, 400, "Visita inválida.");
+      if (!ua || BOTS.test(ua) || !ORIGINS.includes(origin)) return res.json({ ok: true }); // robôs não contam
+      const day = recife(), who = dayCode(req, day);
+      if (!(await allow("vi:" + visitor(req), 300, 60))) return res.json({ ok: true });
+      const device = /ipad|tablet/i.test(ua) || (/android/i.test(ua) && !/mobile/i.test(ua)) ? "Tablet" : /mobi|iphone|android/i.test(ua) ? "Celular" : "Computador";
+      await q("insert into vs_visits (day, who, action, item, source, device) values ($1, $2, $3, $4, $5, $6) on conflict do nothing",
+        [day, who, b.type, item, sourceOf(text(b.ref, 120), text(b.tag, 60), ua), device]);
+      return res.json({ ok: true });
+    }
     if (b.action === "interessado") {
       const name = text(b.name, 80), contact = text(b.contact, 120), digits = contact.replace(/\D/g, "");
       const isMail = /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(contact), isPhone = !isMail && digits.length >= 10 && digits.length <= 15;
@@ -108,15 +156,16 @@ export default async function handler(req, res) {
     if (!isOwner(req)) return fail(res, 401, "Entre no painel novamente.");
 
     if (req.method === "GET") {
-      const [leads, events, sales, prospects, [today]] = await Promise.all([
+      const [leads, events, sales, prospects, [today], visitas] = await Promise.all([
         q("select id, name, email, whatsapp, product, note, stage, created_at from vs_leads order by created_at desc limit 2000"),
         q("select type, product, count(distinct sid)::int as total from vs_events group by type, product"),
         q("select id, lead_id, prospect_id, product, customer, amount::float8 as amount, currency, sold_at from vs_sales order by sold_at desc limit 5000"),
         q(`select id, product, name, niche, city, state, address, phone, whatsapp, email, website, instagram, stage, contacts, last_contact,
           to_char(next_action, 'YYYY-MM-DD') as next_action, note, checked, created_at from vs_prospects order by created_at desc limit 5000`),
-        q(TODAY)
+        q(TODAY),
+        visits()
       ]);
-      return res.json({ leads, events, sales, prospects, today: Number(today.total), daily: DAILY, maxContacts: MAX_CONTACTS, products: PRODUCTS });
+      return res.json({ visits: visitas, leads, events, sales, prospects, today: Number(today.total), daily: DAILY, maxContacts: MAX_CONTACTS, products: PRODUCTS });
     }
 
     /* ---------- procurar clientes ---------- */
