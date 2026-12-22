@@ -4,11 +4,15 @@ import { body, requireUser, phoneInfo, fetchWithTimeout } from "./_lib.js";
 export default async function handler(req, res) {
   if (req.method !== "POST") return res.status(405).json({ error: "Use POST" });
   const user = await requireUser(req, res); if (!user) return;
-  let { url } = body(req);
-  if (!url) return res.status(400).json({ error: "Sem site." });
+  try { res.json(await readSite(body(req).url)); }
+  catch (e) { res.status(400).json({ error: e.message }); }
+}
+
+export async function readSite(url) {
+  if (!url) throw new Error("Sem site.");
   if (!/^https?:\/\//i.test(url)) url = "https://" + url;
-  let u; try { u = new URL(url); } catch { return res.status(400).json({ error: "Site inválido." }); }
-  if (!/^https?:$/.test(u.protocol) || /^(localhost|127\.|10\.|192\.168\.|169\.254\.)/.test(u.hostname)) return res.status(400).json({ error: "Site inválido." });
+  let u; try { u = new URL(url); } catch { throw new Error("Site inválido."); }
+  if (!/^https?:$/.test(u.protocol) || /^(localhost|127\.|10\.|192\.168\.|169\.254\.)/.test(u.hostname)) throw new Error("Site inválido.");
 
   const found = { emails: new Set(), whatsapp: "", instagram: "", facebook: "" };
   const pages = [u.href, new URL("/contato", u).href, new URL("/contact", u).href, new URL("/fale-conosco", u).href];
@@ -21,7 +25,7 @@ export default async function handler(req, res) {
       if (found.emails.size && found.whatsapp) break;
     } catch {}
   }
-  res.json({ email: [...found.emails][0] || "", emails: [...found.emails].slice(0, 5), whatsapp: found.whatsapp, instagram: found.instagram, facebook: found.facebook });
+  return { email: [...found.emails][0] || "", emails: [...found.emails].slice(0, 5), whatsapp: found.whatsapp, instagram: found.instagram, facebook: found.facebook };
 }
 
 function scan(html, f) {

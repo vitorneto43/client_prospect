@@ -89,7 +89,7 @@ const TAGS = [
 const MIRRORS = ["https://maps.mail.ru/osm/tools/overpass/api/interpreter", "https://overpass-api.de/api/interpreter", "https://overpass.private.coffee/api/interpreter"];
 const UA = { "User-Agent": "ClientProspect/1.0 (+https://clientprospect.vercel.app)" };
 
-async function osm(niche, city, state, max) {
+export async function osm(niche, city, state, max) {
   const t0 = Date.now(); // a função da Vercel tem 60 s no total
   let place;
   try {
