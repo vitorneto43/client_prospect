@@ -22,7 +22,7 @@
 
   let cfg = {};
   try { cfg = await (await fetch("/api/config")).json(); } catch {}
-  const S = { token: store.get("cp_token"), user: null, usage: null, leads: [], acts: [], results: [], variant: 0 };
+  const S = { token: store.get("cp_token"), user: null, usage: null, leads: [], acts: [], alerts: {}, results: [], variant: 0 };
 
   async function api(path, payload, method = payload ? "POST" : "GET") {
     const r = await fetch(path, { method, headers: { "Content-Type": "application/json", ...(S.token ? { Authorization: "Bearer " + S.token } : {}) }, body: payload ? JSON.stringify(payload) : undefined });
@@ -81,7 +81,7 @@
     if (!S.token || location.hash.startsWith("#nova-senha")) return route();
     try {
       const [d, me] = await Promise.all([api("/api/data"), api("/api/auth")]);
-      S.user = d.user; S.leads = d.leads; S.acts = d.acts; S.usage = me.usage;
+      S.user = d.user; S.leads = d.leads; S.acts = d.acts; S.alerts = d.alerts || {}; S.usage = me.usage;
     } catch (e) {
       if (!S.user) { store.set("cp_token", null); S.token = null; authView("login"); showAuthMsg(e.message, true); return; }
     }
@@ -145,6 +145,7 @@ const igHandle = u => { const m = /instagram\.com\/([^/?#]+)/i.exec(u || ""); re
       S.results = r.results.map(x => ({ ...x, _saved: saved.has(x.source + "|" + x.source_id), _sel: !saved.has(x.source + "|" + x.source_id) }));
       if (r.usage) { S.usage = r.usage; showUsage(); }
       searchMsg(S.results.length ? "" : "Nenhuma empresa encontrada. Tente um nicho mais amplo (ex.: \"Clínica\" em vez de \"Clínica de reabilitação\") ou uma cidade vizinha.");
+      $("#res-count").dataset.base = r.base || "";
       renderResults(r.source);
     } catch (err) { err.upgrade ? searchMsg(esc(err.message) + ' <a href="#plano">Ver planos</a>', true, true) : searchMsg(err.message, true); }
     busy($("#b-search"), false, "x");
@@ -154,6 +155,8 @@ const igHandle = u => { const m = /instagram\.com\/([^/?#]+)/i.exec(u || ""); re
     if (source) $("#res-count").dataset.src = source;
     const src = $("#res-count").dataset.src;
     $("#res-count").textContent = `${S.results.length} empresas encontradas${src ? " · fonte: " + (src === "google" ? "Google" : "OpenStreetMap e Receita Federal") : ""}`;
+    const base = $("#res-count").dataset.base, [by, bm] = (base || "").split("-").map(Number), old = base && (new Date().getFullYear() - by) * 12 + new Date().getMonth() + 1 - bm > 2;
+    $("#res-note").textContent = src === "google" ? "" : (base ? `Base da Receita: ${String(bm).padStart(2, "0")}/${by}${old ? " (defasada)" : ""}. ` : "") + "O telefone do CNPJ é informado pela própria empresa e pode ter mudado. Confirme o nome antes de oferecer.";
     $("#res-table tbody").innerHTML = S.results.map((r, i) => `<tr>
       <td><input type="checkbox" data-i="${i}" ${r._sel ? "checked" : ""} ${r._saved ? "disabled title='Já está no CRM'" : ""} aria-label="Selecionar ${esc(r.name)}"></td>
       <td><strong>${esc(r.name)}</strong><small>${esc(r.category || r.niche)}${r._saved ? " · <span class='ok'>já no CRM</span>" : ""}</small>${r.website ? `<small><a href="${esc(r.website)}" target="_blank" rel="noreferrer">site</a></small>` : ""}</td>
@@ -222,7 +225,7 @@ const igHandle = u => { const m = /instagram\.com\/([^/?#]+)/i.exec(u || ""); re
       return `<div class="col" data-stage="${k}"><h3>${n} <span>${items.length}${sum ? " · " + brl(sum) : ""}</span></h3>
         ${items.slice(0, 200).map(l => `<button class="cardlead" draggable="true" data-id="${l.id}"><strong>${esc(l.name)}</strong>
           <small>${esc(l.niche || "")}${l.city ? " · " + esc(l.city) : ""}</small>
-          <span class="meta">${l.score != null ? `<span class="score">${l.score}</span>` : ""}${l.whatsapp ? `<small class="ok">WhatsApp</small>` : ""}${l.email ? "<small>e-mail</small>" : ""}${l.instagram ? `<small class="igt">Instagram</small>` : ""}${l.is_client ? `<small class="ok">cliente</small>` : ""}${Number(l.value) ? `<small>${brl(l.value)}</small>` : ""}</span></button>`).join("")}
+          <span class="meta">${S.alerts[l.id] ? `<small style="color:var(--bad)">⚠️ conferir telefone</small>` : ""}${l.score != null ? `<span class="score">${l.score}</span>` : ""}${l.whatsapp ? `<small class="ok">WhatsApp</small>` : ""}${l.email ? "<small>e-mail</small>" : ""}${l.instagram ? `<small class="igt">Instagram</small>` : ""}${l.is_client ? `<small class="ok">cliente</small>` : ""}${Number(l.value) ? `<small>${brl(l.value)}</small>` : ""}</span></button>`).join("")}
         ${items.length > 200 ? `<div class="empty">+${items.length - 200}: use a busca</div>` : ""}${!items.length ? `<div class="empty">Vazio</div>` : ""}</div>`;
     }).join("");
   }
@@ -272,6 +275,7 @@ const igHandle = u => { const m = /instagram\.com\/([^/?#]+)/i.exec(u || ""); re
         ${l.website ? `<a class="btn sm" href="${esc(l.website)}" target="_blank" rel="noreferrer">Site</a>` : ""}
         ${l.maps_url ? `<a class="btn sm" href="${esc(l.maps_url)}" target="_blank" rel="noreferrer">Mapa</a>` : ""}
       </div>
+      ${S.alerts[l.id] ? `<p class="msg bad" style="margin:0">⚠️ ${esc(S.alerts[l.id])} Confira antes de chamar.</p>` : ""}
       <div class="card" style="margin:0"><div style="display:flex;justify-content:space-between;gap:10px;align-items:center;flex-wrap:wrap">
         <strong>${l.is_client ? "✓ Cliente da sua empresa" + (total ? " · " + brl(total) + " vendidos" : "") : "Fechou negócio?"}</strong>
         ${l.is_client ? `<button class="btn sm ghost" id="d-unclient">Remover dos clientes</button>` : `<button class="btn sm client-btn" id="d-client">Adicionar aos meus clientes</button>`}

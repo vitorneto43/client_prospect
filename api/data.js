@@ -1,4 +1,5 @@
 import { q, body, fail, requireUser, publicUser } from "./_lib.js";
+import { review } from "./_phones.js";
 
 // Dados do CRM de cada empresa usuária. Cada conta só acessa o que é dela.
 const LEAD_FIELDS = ["name", "niche", "city", "state", "address", "phone", "whatsapp", "email", "website", "instagram", "facebook", "rating", "reviews", "maps_url", "source", "source_id"];
@@ -13,7 +14,7 @@ export default async function handler(req, res) {
         q("select * from leads where user_id = $1 order by created_at desc limit 5000", [u.id]),
         q("select * from activities where user_id = $1 order by created_at desc limit 3000", [u.id])
       ]);
-      return res.json({ user: publicUser(u), leads, acts });
+      return res.json({ user: publicUser(u), leads, acts, alerts: review(leads) });
     }
     const b = body(req);
 

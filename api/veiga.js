@@ -1,6 +1,7 @@
 import crypto from "node:crypto";
 import { q, body, fail, signToken, verifyToken, phoneInfo } from "./_lib.js";
-import { free } from "./search.js";
+import { free, baseMonth } from "./search.js";
+import { review } from "./_phones.js";
 import { readSite } from "./enrich.js";
 
 // Veiguinha Vendedor: recebe os interessados do chat de veigasoftwares.com.br e alimenta o painel de vendas.
@@ -160,11 +161,13 @@ export default async function handler(req, res) {
         q("select id, name, email, whatsapp, product, note, stage, created_at from vs_leads order by created_at desc limit 2000"),
         q("select type, product, count(distinct sid)::int as total from vs_events group by type, product"),
         q("select id, lead_id, prospect_id, product, customer, amount::float8 as amount, currency, sold_at from vs_sales order by sold_at desc limit 5000"),
-        q(`select id, product, name, niche, city, state, address, phone, whatsapp, email, website, instagram, stage, contacts, last_contact,
+        q(`select id, product, name, niche, city, state, address, phone, whatsapp, email, website, instagram, source, stage, contacts, last_contact,
           to_char(next_action, 'YYYY-MM-DD') as next_action, note, checked, created_at from vs_prospects order by created_at desc limit 5000`),
         q(TODAY),
         visits()
       ]);
+      const alerts = review(prospects);
+      for (const p of prospects) p.alert = alerts[p.id] || "";
       return res.json({ visits: visitas, leads, events, sales, prospects, today: Number(today.total), daily: DAILY, maxContacts: MAX_CONTACTS, products: PRODUCTS });
     }
 
@@ -173,12 +176,12 @@ export default async function handler(req, res) {
       const niche = text(b.niche, 80), city = text(b.city, 80), state = text(b.state, 2).toUpperCase();
       if (!PRODUCTS.includes(b.product) || !niche || !city) return fail(res, 400, "Escolha o software, o tipo de cliente e a cidade.");
       const have = await q("select source_id from vs_prospects where product = $1 and source = 'receita'", [b.product]);
-      let found;
+      let found; const month = baseMonth();
       try { found = await free(niche, city, state, 60, new Set(have.map(x => x.source_id))); } catch (e) { return fail(res, 502, e.message); }
       const useful = found.filter(r => r.phone || r.whatsapp || r.email || r.website);
       let saved = 0;
       for (const r of useful) saved += await addProspect(b.product, r);
-      return res.json({ found: found.length, useful: useful.length, saved });
+      return res.json({ found: found.length, useful: useful.length, saved, base: await month });
     }
     if (b.action === "adicionar") {
       const name = text(b.name, 120), contact = text(b.contact, 120), isMail = contact.includes("@"), ph = phoneInfo(contact), digits = contact.replace(/\D/g, "");

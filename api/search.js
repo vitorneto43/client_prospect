@@ -1,4 +1,5 @@
 import { body, requireUser, phoneInfo, fetchWithTimeout, usageOf, addUsage, PLANS, effectivePlan, socialUrl } from "./_lib.js";
+import { plain, dddOf, dddOk, split } from "./_phones.js";
 
 // Busca empresas por nicho e cidade.
 // Padrão: OpenStreetMap + CNPJ público da Receita Federal, via Minha Receita (100% grátis). Opcional: Google Places, se houver GOOGLE_PLACES_API_KEY.
@@ -13,9 +14,10 @@ export default async function handler(req, res) {
   const max = Math.max(1, Math.min(Number(limit) || 60, 60, cap - used));
   try {
     const useGoogle = (source === "google" || source === "auto") && !!process.env.GOOGLE_PLACES_API_KEY;
+    const month = baseMonth();
     const results = useGoogle ? await google(niche, city, state, max) : await free(niche, city, state, max);
     if (results.length) await addUsage(user.id, results.length);
-    res.json({ source: useGoogle ? "google" : "free", results, usage: { used: used + results.length, limit: cap } });
+    res.json({ source: useGoogle ? "google" : "free", base: useGoogle ? "" : await month, results, usage: { used: used + results.length, limit: cap } });
   } catch (e) {
     res.status(502).json({ error: e.message || "Falha na busca." });
   }
@@ -94,9 +96,11 @@ async function osm(niche, city, state, max) {
   const t0 = Date.now(); // a função da Vercel tem 60 s no total
   let place;
   try {
-    const g = await fetchWithTimeout("https://nominatim.openstreetmap.org/search?format=json&limit=1&countrycodes=br&q=" +
+    const g = await fetchWithTimeout("https://nominatim.openstreetmap.org/search?format=json&limit=5&countrycodes=br&q=" +
       encodeURIComponent(`${city}${state ? ", " + state : ""}, Brasil`), { headers: UA }, 9000);
-    place = (await g.json())[0];
+    // "São Paulo" também é estado: a caixa do estado traria empresas de outras cidades
+    const found = await g.json();
+    place = found.find(x => /^(city|town|village|municipality)$/.test(x.addresstype)) || found.find(x => x.addresstype !== "state" && x.addresstype !== "country");
   } catch { throw new Error("O serviço de mapas demorou para encontrar a cidade. Tente de novo."); }
   if (!place) throw new Error("Cidade não encontrada. Confira o nome e a UF.");
   const [s, n, w, e] = place.boundingbox.map(Number);
@@ -127,8 +131,9 @@ async function osm(niche, city, state, max) {
   const els = (j.elements || []).filter(el => el.tags?.name).sort((a, b) => rank(b.tags) - rank(a.tags)); // quem tem telefone primeiro
   for (const el of els) {
     const t = el.tags; const key = t.name.toLowerCase(); if (seen.has(key)) continue; seen.add(key);
-    const ph = phoneInfo(t.phone || t["contact:phone"] || t["contact:mobile"] || t.mobile);
-    const wa = t["contact:whatsapp"] ? phoneInfo(t["contact:whatsapp"]).whatsapp || String(t["contact:whatsapp"]).replace(/\D/g, "") : ph.whatsapp;
+    if (t["addr:city"] && plain(t["addr:city"]) !== plain(city)) continue; // a área do mapa pega um pedaço das cidades vizinhas
+    const ph = phoneInfo(split(t.phone || t["contact:phone"] || t["contact:mobile"] || t.mobile).filter(n => dddOk(n, city, state)).join("; "));
+    const wa = t["contact:whatsapp"] && dddOk(t["contact:whatsapp"], city, state) ? phoneInfo(t["contact:whatsapp"]).whatsapp || String(t["contact:whatsapp"]).replace(/\D/g, "") : ph.whatsapp;
     const addr = [t["addr:street"], t["addr:housenumber"], t["addr:suburb"], t["addr:city"] || city].filter(Boolean).join(", ");
     out.push({
       source: "osm", source_id: el.type + "/" + el.id, name: t.name, niche, city, state, address: addr,
@@ -156,7 +161,6 @@ const CNAES = [
   [/escola particular|^escola$|col[eé]gio/, [8512100, 8513900, 8520100]], [/oficina mec|mec[aâ]nica/, [4520001]], [/autope[cç]as/, [4530703]], [/vidra[cç]aria|vidros/, [4743100]],
   [/f[aá]brica de m[oó]veis/, [3101200]], [/^(loja de )?m[oó]veis/, [4754701]], [/transportadora/, [4930202]], [/material.*constru|materiais.*constru/, [4744099]], [/lavanderia/, [9601701]],
 ];
-const plain = t => String(t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
 const title = t => String(t || "").toLowerCase().replace(/(^|[\s.\-/&(])([a-zà-ú])/g, (_, a, b) => a + b.toUpperCase()).replace(/\bLtda\b/g, "LTDA").replace(/ (De|Da|Do|Das|Dos|E) (?=\S)/g, m => m.toLowerCase());
 
 async function cityCode(city, state) {
@@ -184,27 +188,52 @@ async function receita(niche, city, state, max, skip) {
   const mun = await cityCode(city, state);
   if (!mun) return null;
   const base = `https://minhareceita.org/?municipio=${mun}&cnae_fiscal=${codes.join(",")}&limit=1000`;
-  const out = [], phones = new Set(); let cursor = "";
+  const all = []; let cursor = "", out = [];
   for (let page = 0; page < 6 && out.length < max && left() > 3000; page++) {
     let j;
     try { j = await receitaPage(base + (cursor ? "&cursor=" + encodeURIComponent(cursor) : ""), left); }
     catch (e) { if (out.length) break; throw e; }
-    for (const c of j.data || []) {
-      if (c.situacao_cadastral !== 2 || c.codigo_natureza_juridica === 2135 || c.opcao_pelo_mei === true || skip.has(c.cnpj)) continue;
-      const phone = [c.ddd_telefone_1, c.ddd_telefone_2].map(cnpjPhone).filter(Boolean).join("; ");
-      if (!phone || phones.has(phone)) continue; phones.add(phone);
-      const ph = phoneInfo(phone);
-      out.push({
-        source: "receita", source_id: c.cnpj, name: title(c.nome_fantasia || c.razao_social), niche, city, state,
-        address: title([[c.descricao_tipo_de_logradouro, c.logradouro].filter(Boolean).join(" "), c.numero, c.bairro, c.municipio].filter(Boolean).join(", ")),
-        phone: ph.phone, whatsapp: ph.whatsapp, email: "", website: "", instagram: "", facebook: "", rating: null, reviews: null,
-        maps_url: "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(`${c.nome_fantasia || c.razao_social} ${city} ${state}`), category: c.cnae_fiscal_descricao || ""
-      });
-      if (out.length >= max) break;
-    }
+    all.push(...(j.data || []));
+    out = pick(all, niche, city, state, max, skip);
     cursor = j.cursor; if (!cursor) break;
   }
   return out;
+}
+// Escolhe as empresas com telefone confiável. Ficam de fora: DDD de outra região e telefone repetido em empresas de donos diferentes (contador)
+export function pick(all, niche, city, state, max, skip = new Set()) {
+  const nums = c => [...new Set([c.ddd_telefone_1, c.ddd_telefone_2].map(cnpjPhone).filter(Boolean))];
+  const users = new Map(), ddds = {}; let total = 0;
+  for (const c of all) for (const n of nums(c)) {
+    if (!users.has(n)) users.set(n, []);
+    users.get(n).push(c); ddds[dddOf(n)] = (ddds[dddOf(n)] || 0) + 1; total++;
+  }
+  const owners = c => (c.qsa || []).map(s => plain(s.nome_socio)).filter(Boolean);
+  const same = (a, b) => a.cnpj.slice(0, 8) === b.cnpj.slice(0, 8) || owners(a).some(o => owners(b).includes(o));
+  // com muitas empresas na amostra, o DDD raro também é de fora (ex.: Santos numa busca em Campinas)
+  const local = n => dddOk(n, city, state) && (total < 50 || ddds[dddOf(n)] / total >= 0.05);
+  const good = (c, n) => local(n) && users.get(n).every(o => same(c, o));
+  const year = c => Number(String(c.data_inicio_atividade || "").slice(0, 4)) || 0, recent = new Date().getFullYear() - 6;
+  const out = [], phones = new Set();
+  // cadastro mais novo primeiro: telefone antigo costuma já ser de outra pessoa
+  for (const c of [...all].sort((a, b) => (year(b) >= recent) - (year(a) >= recent))) {
+    if (c.situacao_cadastral !== 2 || c.codigo_natureza_juridica === 2135 || c.opcao_pelo_mei === true || skip.has(c.cnpj)) continue;
+    const phone = nums(c).filter(n => good(c, n)).join("; ");
+    if (!phone || phones.has(phone)) continue; phones.add(phone);
+    const ph = phoneInfo(phone);
+    out.push({
+      source: "receita", source_id: c.cnpj, name: title(c.nome_fantasia || c.razao_social), niche, city, state,
+      address: title([[c.descricao_tipo_de_logradouro, c.logradouro].filter(Boolean).join(" "), c.numero, c.bairro, c.municipio].filter(Boolean).join(", ")),
+      phone: ph.phone, whatsapp: ph.whatsapp, email: "", website: "", instagram: "", facebook: "", rating: null, reviews: null,
+      maps_url: "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(`${c.nome_fantasia || c.razao_social} ${city} ${state}`), category: c.cnae_fiscal_descricao || ""
+    });
+    if (out.length >= max) break;
+  }
+  return out;
+}
+// Mês da base da Receita ("2026-12"), para avisar se ficar defasada
+export async function baseMonth() {
+  try { const r = await fetchWithTimeout("https://minhareceita.org/updated", { headers: UA }, 5000); const m = (await r.json()).message; return /^\d{4}-\d{2}/.test(m) ? m.slice(0, 7) : ""; }
+  catch { return ""; }
 }
 // Busca grande vira tarefa em segundo plano (202): espera o tempo que a API pedir
 async function receitaPage(url, left) {

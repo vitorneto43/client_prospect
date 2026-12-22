@@ -32,7 +32,8 @@ window.Assistant = (() => {
     const city = l.city ? ` aqui em ${l.city}` : "";
     const tone = s.tone || "profissional e amigável";
     const hi = tone === "formal" ? pick(["Bom dia! Tudo bem?", "Olá, como vai?"], variant) : tone === "descontraído" ? pick(["Oi, tudo certo? 😊", "E aí, tudo bem?"], variant) : pick(["Olá, tudo bem?", "Oi, tudo bem?"], variant);
-    const intro = pick([
+    // telefone do CNPJ pode ter mudado de dono: a primeira frase confirma com quem está falando
+    const intro = l.source === "receita" && channel !== "email" ? `Este contato é da ${l.name}? Encontrei no cadastro público de empresas; se não for, me avise que não chamo mais.` : pick([
       `Vi a ${l.name}${city} e gostei muito do trabalho de vocês.`,
       `Encontrei a ${l.name}${city} e fiquei curioso sobre como vocês atendem os clientes.`,
       `Estou falando com negócios de ${niche}${city} e a ${l.name} chamou minha atenção.`
