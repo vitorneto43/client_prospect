@@ -54,7 +54,7 @@ async function allowed(req) {
 
 /* ---------- o que as pessoas pesquisam (sugestões do próprio Google) ---------- */
 // Quem pesquisa isto não quer contratar a empresa
-const NOT_CLIENT = /\b(salario|vagas?|emprego|curso|faculdade|estagio|concurso|desenho|png|logo|frases?|significado|cnpj|cbo|cnae|piso salarial|gratis|gratuit[oa]s?|sus|publico|jogo|filme|novela|fantasia|letra|download|instagram|facebook|tiktok|em ingles|como ser|quanto ganha|como se tornar|o que faz|o que e|prompts?|ia|chatgpt|contribu\w+|exemplos?|pdf|tcc|resumo|historia|livres?|como fazer|passo a passo|sozinho|caseir[oa]|meme|musica|mei|codigo|jogos|avaliacoes sobre|dentro de \d+)\b/;
+const NOT_CLIENT = /\b(salario|vagas?|emprego|curso|faculdade|estagio|concurso|desenho|png|logo|frases?|significado|cnpj|cbo|cnae|piso salarial|gratis|gratuit[oa]s?|sus|publico|jogo|filme|novela|fantasia|letra|download|instagram|facebook|tiktok|em ingles|como ser|quanto ganha|como se tornar|o que faz|o que e|prompts?|ia|chatgpt|contribu\w+|exemplos?|pdf|tcc|resumo|historia|livres?|como fazer|passo a passo|sozinho|caseir[oa]|meme|musica|mei|codigo|jogos|avaliacoes sobre|abrir|montar|franquias?|como criar|dentro de \d+)\b/;
 const PLACES = "sao paulo|sp|rio de janeiro|rj|belo horizonte|bh|mg|brasilia|df|salvador|ba|fortaleza|ce|recife|pe|curitiba|pr|porto alegre|rs|manaus|am|goiania|go|belem|campinas|florianopolis|sc|natal|rn|joao pessoa|pb|maceio|al|aracaju|teresina|sao luis|vitoria|cuiaba|campo grande|guarulhos|osasco|santos|sorocaba|ribeirao preto|uberlandia|joinville|londrina|niteroi|sao goncalo|duque de caxias|nova iguacu|santo andre|sao bernardo|portugal|lisboa".split("|");
 const has = (text, w) => new RegExp(`(^|[^a-z0-9])${w.replace(/[^a-z0-9 ]/g, "")}([^a-z0-9]|$)`).test(text);
 
@@ -89,7 +89,7 @@ async function cityName(typed) {
 }
 
 async function searches(terms, city) {
-  const key = norm(`v4|${terms.join("|")}|${city}`);
+  const key = norm(`v5|${terms.join("|")}|${city}`);
   const [old] = await q("select lista from topo_buscas where chave = $1 and em > now() - interval '7 days'", [key]);
   if (old) return old.lista;
   const [biz, ...more] = terms;
@@ -137,7 +137,7 @@ export function rank(terms, city, lists) {
 }
 
 // Palavras que não mudam o serviço procurado: "empresa de software sob medida" = "software sob medida"
-const SAME = new Set("empresa empresas desenvolvimento desenvolver contratar criar criacao fazer servico servicos profissional".split(" "));
+const SAME = new Set("empresa empresas desenvolvimento desenvolver contratar cria criar criacao fazer faz servico servicos profissional profissionais".split(" "));
 const PLANS = /\b(unimed|bradesco|amil|sulamerica|sul america|hapvida|odontoprev|uniodonto|cassi|geap|convenio|plano|porto seguro|notredame|intermedica|golden cross|camed|saude caixa)\b/;
 /** O que a pessoa quer quando digita isso. "rest" é o que sobra além do negócio e da cidade. */
 export function intent(text, biz, city) {
@@ -298,7 +298,7 @@ export function report({ biz, city, found, site, terms = termsOf(biz) }) {
   const groups = new Map();
   for (const s of list) {
     if (s.status === "pronto") continue;
-    const k = s.kind === "detalhe" ? "detalhe:" + s.text : s.kind === "servico" ? "servico:" + s.term : s.kind;
+    const k = s.kind === "detalhe" ? "detalhe:" + s.text : s.kind === "servico" ? "servico:" + words(s.term).filter((w) => !SAME.has(w)).map(stem).join(" ") : s.kind;
     groups.set(k, [...(groups.get(k) ?? []), s]);
   }
   const fixes = [...groups].map(([k, g]) => {
