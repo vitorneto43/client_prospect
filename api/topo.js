@@ -51,7 +51,7 @@ async function allowed(req) {
 
 /* ---------- o que as pessoas pesquisam (sugestões do próprio Google) ---------- */
 // Quem pesquisa isto não quer contratar a empresa
-const NOT_CLIENT = /\b(salario|vagas?|emprego|curso|faculdade|estagio|concurso|desenho|png|logo|frases?|significado|cnpj|cbo|cnae|piso salarial|gratis|gratuit[oa]s?|sus|publico|jogo|filme|novela|fantasia|letra|download|instagram|facebook|tiktok|em ingles|como ser|quanto ganha|como se tornar|o que faz|o que e|prompts?|ia|chatgpt|contribu\w+|exemplos?|pdf|tcc|resumo|historia|livres?|como fazer|passo a passo|sozinho|caseir[oa]|meme|musica|mei|codigo|jogos)\b/;
+const NOT_CLIENT = /\b(salario|vagas?|emprego|curso|faculdade|estagio|concurso|desenho|png|logo|frases?|significado|cnpj|cbo|cnae|piso salarial|gratis|gratuit[oa]s?|sus|publico|jogo|filme|novela|fantasia|letra|download|instagram|facebook|tiktok|em ingles|como ser|quanto ganha|como se tornar|o que faz|o que e|prompts?|ia|chatgpt|contribu\w+|exemplos?|pdf|tcc|resumo|historia|livres?|como fazer|passo a passo|sozinho|caseir[oa]|meme|musica|mei|codigo|jogos|avaliacoes sobre|dentro de \d+)\b/;
 const PLACES = "sao paulo|sp|rio de janeiro|rj|belo horizonte|bh|mg|brasilia|df|salvador|ba|fortaleza|ce|recife|pe|curitiba|pr|porto alegre|rs|manaus|am|goiania|go|belem|campinas|florianopolis|sc|natal|rn|joao pessoa|pb|maceio|al|aracaju|teresina|sao luis|vitoria|cuiaba|campo grande|guarulhos|osasco|santos|sorocaba|ribeirao preto|uberlandia|joinville|londrina|niteroi|sao goncalo|duque de caxias|nova iguacu|santo andre|sao bernardo|portugal|lisboa".split("|");
 const has = (text, w) => new RegExp(`(^|[^a-z0-9])${w.replace(/[^a-z0-9 ]/g, "")}([^a-z0-9]|$)`).test(text);
 
@@ -63,7 +63,7 @@ async function suggest(text) {
 }
 
 async function searches(biz, city) {
-  const key = norm(`v2|${biz}|${city}`);
+  const key = norm(`v3|${biz}|${city}`);
   const [old] = await q("select lista from topo_buscas where chave = $1 and em > now() - interval '7 days'", [key]);
   if (old) return old.lista;
   const seeds = [[`${biz} ${city}`, 10], [`${biz} em ${city} `, 8], [`${biz} preço ${city}`, 7], [`${biz} 24 horas ${city}`, 6], [`${biz} aberto`, 6], [`${biz} sábado`, 5], [`${biz} perto de mim`, 6], [`melhor ${biz} ${city}`, 5], [`${biz} para `, 4], [`quanto custa ${biz}`, 4], [biz, 4]];
@@ -91,6 +91,8 @@ export function rank(biz, city, lists) {
   const all = [...points.values()].sort((a, b) => b.p - a.p), kept = [], perKind = {};
   for (const s of all) {
     const k = intent(s.text, biz, city).kind;
+    // "lilo oficina mecânica recife", "a oficina premium recife": nome de um concorrente, não uma busca pelo serviço
+    if (k === "lugar" && !norm(s.text).startsWith(norm(biz))) continue;
     perKind[k] = (perKind[k] ?? 0) + 1;
     if (perKind[k] <= (k === "detalhe" ? 4 : 5)) kept.push(s.text);
     if (kept.length === 16) break;
