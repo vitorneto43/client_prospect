@@ -19,6 +19,7 @@ Prospecção de clientes B2B por nicho, com CRM. Um produto Veiga Softwares. **T
 | Vercel (Hobby) | site e funções | grátis |
 | Neon (pela Vercel) | banco de dados Postgres | grátis (0,5 GB) |
 | OpenStreetMap | dados das empresas | grátis |
+| Minha Receita (minhareceita.org) | CNPJ público da Receita Federal, por atividade e cidade | grátis |
 | Brevo | e-mail de "esqueci minha senha" | grátis (300 e-mails/dia) |
 | Stripe | pagamentos | sem mensalidade; taxa só por venda |
 

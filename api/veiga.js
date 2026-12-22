@@ -1,6 +1,6 @@
 import crypto from "node:crypto";
 import { q, body, fail, signToken, verifyToken, phoneInfo } from "./_lib.js";
-import { osm } from "./search.js";
+import { free } from "./search.js";
 import { readSite } from "./enrich.js";
 
 // Veiguinha Vendedor: recebe os interessados do chat de veigasoftwares.com.br e alimenta o painel de vendas.
@@ -123,8 +123,9 @@ export default async function handler(req, res) {
     if (b.action === "buscar") {
       const niche = text(b.niche, 80), city = text(b.city, 80), state = text(b.state, 2).toUpperCase();
       if (!PRODUCTS.includes(b.product) || !niche || !city) return fail(res, 400, "Escolha o software, o tipo de cliente e a cidade.");
+      const have = await q("select source_id from vs_prospects where product = $1 and source = 'receita'", [b.product]);
       let found;
-      try { found = await osm(niche, city, state, 60); } catch (e) { return fail(res, 502, e.message); }
+      try { found = await free(niche, city, state, 60, new Set(have.map(x => x.source_id))); } catch (e) { return fail(res, 502, e.message); }
       const useful = found.filter(r => r.phone || r.whatsapp || r.email || r.website);
       let saved = 0;
       for (const r of useful) saved += await addProspect(b.product, r);

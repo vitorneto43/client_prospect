@@ -153,7 +153,7 @@ const igHandle = u => { const m = /instagram\.com\/([^/?#]+)/i.exec(u || ""); re
     $("#results-card").hidden = !S.results.length;
     if (source) $("#res-count").dataset.src = source;
     const src = $("#res-count").dataset.src;
-    $("#res-count").textContent = `${S.results.length} empresas encontradas${src ? " · fonte: " + (src === "google" ? "Google" : "OpenStreetMap") : ""}`;
+    $("#res-count").textContent = `${S.results.length} empresas encontradas${src ? " · fonte: " + (src === "google" ? "Google" : "OpenStreetMap e Receita Federal") : ""}`;
     $("#res-table tbody").innerHTML = S.results.map((r, i) => `<tr>
       <td><input type="checkbox" data-i="${i}" ${r._sel ? "checked" : ""} ${r._saved ? "disabled title='Já está no CRM'" : ""} aria-label="Selecionar ${esc(r.name)}"></td>
       <td><strong>${esc(r.name)}</strong><small>${esc(r.category || r.niche)}${r._saved ? " · <span class='ok'>já no CRM</span>" : ""}</small>${r.website ? `<small><a href="${esc(r.website)}" target="_blank" rel="noreferrer">site</a></small>` : ""}</td>
