@@ -9,6 +9,7 @@
   "functions": {
     "api/search.js": { "maxDuration": 60 },
     "api/enrich.js": { "maxDuration": 30 },
+    "api/topo.js": { "maxDuration": 40 },
     "api/veiga.js": { "maxDuration": 60 }
   },
   "headers": [
