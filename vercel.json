@@ -3,6 +3,7 @@
   "rewrites": [
     { "source": "/prospeccao/:slug", "destination": "/api/seo?slug=:slug" },
     { "source": "/prospeccao", "destination": "/api/seo?page=nichos" },
+    { "source": "/:produto(software-de-prospeccao|lista-de-empresas|crm-de-vendas|precos)", "destination": "/api/seo?produto=:produto" },
     { "source": "/sitemap.xml", "destination": "/api/seo?page=sitemap" },
     { "source": "/robots.txt", "destination": "/api/seo?page=robots" }
   ],

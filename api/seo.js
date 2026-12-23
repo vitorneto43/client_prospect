@@ -9,6 +9,26 @@ const esc = (v) => String(v ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<"
 const BY_SLUG = new Map(NICHES.map(([n, g]) => [slug(n), { name: n, group: g }]));
 const CITIES = ["São Paulo", "Rio de Janeiro", "Belo Horizonte", "Brasília", "Salvador", "Fortaleza", "Recife", "Curitiba", "Porto Alegre", "Manaus", "Goiânia", "Belém", "Campinas", "Florianópolis", "Natal", "João Pessoa"];
 
+// Páginas do produto: uma para cada assunto que o cliente procura
+const PRODUTO = {
+  "software-de-prospeccao": { nome: "Software de prospecção", h1: "Software de prospecção de clientes", title: "Software de prospecção de clientes B2B | Client Prospect", desc: "Encontre empresas por nicho e cidade, veja telefone, WhatsApp e e-mail e acompanhe cada venda no CRM. Comece grátis, com 50 empresas por mês.",
+    lead: "Escolha o tipo de empresa e a cidade. O Client Prospect mostra os contatos e organiza cada conversa até a venda.",
+    blocos: [["O que ele faz", ["Busca empresas por nicho e cidade em todo o Brasil", "Mostra telefone, WhatsApp, e-mail, site e endereço, quando disponíveis", "Dá uma nota de potencial de 0 a 100", "Sugere a primeira mensagem", "Guarda tudo em um CRM"]], ["Para quem serve", ["Agências, contadores e consultores", "Representantes e vendedores", "Quem vende serviço ou sistema para empresas"]]],
+    faq: [["Ele dispara mensagem em massa?", "Não. Você fala com cada empresa individualmente, pelo seu WhatsApp ou e-mail."], ["Preciso instalar?", "Não. Funciona no navegador, no celular e no computador."]] },
+  "lista-de-empresas": { nome: "Lista de empresas", h1: "Lista de empresas por cidade e segmento", title: "Lista de empresas por cidade e segmento | Client Prospect", desc: "Monte sua lista de empresas por cidade e segmento, com telefone, WhatsApp, e-mail e endereço, e baixe em Excel. Grátis até 50 por mês.",
+    lead: "Monte a sua lista na hora, só com o segmento e a cidade que interessam, e baixe em Excel.",
+    blocos: [["O que vem na lista", ["Nome e endereço", "Telefone, com indicação de WhatsApp", "E-mail, site e redes sociais, quando a empresa publica"]], ["Cuidados que tomamos", ["Telefone de outro estado ou repetido em várias empresas é descartado", "As empresas mais novas aparecem primeiro", "Mostramos o mês da base usada na busca"]]],
+    faq: [["Dá para baixar em Excel?", "Sim. A busca, o CRM e a lista de clientes podem ser baixados em planilha."], ["Os dados estão sempre certos?", "Nem sempre. Empresas mudam de telefone e de endereço. Confirme o contato na primeira mensagem."]] },
+  "crm-de-vendas": { nome: "CRM de vendas", h1: "CRM de vendas que já vem com os clientes para procurar", title: "CRM de vendas com busca de clientes | Client Prospect", desc: "CRM de vendas simples, para acompanhar cada negociação e achar novos clientes no mesmo lugar. Plano grátis, sem cartão para começar.",
+    lead: "Você acha a empresa, salva no CRM e acompanha até fechar, tudo no mesmo lugar.",
+    blocos: [["No CRM você pode", ["Mover cada empresa pelas etapas da venda", "Anotar as conversas", "Marcar a próxima ação para não esquecer o retorno", "Registrar o valor da negociação", "Separar quem já virou cliente"]]],
+    faq: [["Tem plano gratuito?", "Sim. O plano grátis inclui o CRM, o painel e 50 empresas por mês."], ["Consigo levar meus dados embora?", "Sim. O CRM inteiro pode ser baixado em Excel."]] },
+  "precos": { nome: "Preços", h1: "Quanto custa um CRM de vendas com busca de clientes?", title: "Quanto custa? Preços do CRM de vendas | Client Prospect", desc: "Plano grátis com 50 empresas por mês, Pro por R$ 97 e Empresa por R$ 297 por mês. Veja o que está em cada plano do Client Prospect.",
+    lead: "Você começa sem pagar e só muda de plano se precisar de mais empresas.",
+    blocos: [["Grátis: R$ 0", ["50 empresas por mês", "CRM e painel", "Exportação para Excel"]], ["Pro: R$ 97 por mês", ["2.000 empresas por mês", "Mensagens sugeridas ilimitadas", "Busca de e-mail e WhatsApp nos sites", "Suporte por WhatsApp"]], ["Empresa: R$ 297 por mês", ["10.000 empresas por mês", "Mensagens sugeridas ilimitadas", "Suporte prioritário"]]],
+    faq: [["Qual plano escolher?", "Comece no grátis. Se as 50 empresas acabarem antes do fim do mês, o Pro é o próximo passo."]] },
+};
+
 export default function handler(req, res) {
   const site = SITE;
   const page = req.query.page, s = req.query.slug;
@@ -18,7 +38,7 @@ export default function handler(req, res) {
     return res.send(`User-agent: *\nAllow: /\nDisallow: /app\nDisallow: /api/\n\nSitemap: ${site}/sitemap.xml\n`);
   }
   if (page === "sitemap") {
-    const urls = ["/", "/prospeccao", "/privacidade", "/termos", ...NICHES.map(([n]) => "/prospeccao/" + slug(n))];
+    const urls = ["/", ...Object.keys(PRODUTO).map((k) => "/" + k), "/prospeccao", "/privacidade", "/termos", ...NICHES.map(([n]) => "/prospeccao/" + slug(n))];
     res.setHeader("Content-Type", "application/xml; charset=utf-8");
     res.setHeader("Cache-Control", "public, max-age=86400");
     return res.send(`<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.map(u => `<url><loc>${site}${u}</loc><changefreq>${u === "/" ? "weekly" : "monthly"}</changefreq><priority>${u === "/" ? "1.0" : u === "/prospeccao" ? "0.9" : "0.7"}</priority></url>`).join("\n")}\n</urlset>`);
@@ -26,6 +46,17 @@ export default function handler(req, res) {
 
   res.setHeader("Content-Type", "text/html; charset=utf-8");
   res.setHeader("Cache-Control", "public, s-maxage=86400, stale-while-revalidate=604800");
+
+  const prod = Object.hasOwn(PRODUTO, String(req.query.produto)) ? PRODUTO[req.query.produto] : null;
+  if (prod) {
+    const outros = Object.entries(PRODUTO).filter(([, x]) => x !== prod);
+    const body = `<section class="hero"><div class="wrap"><p class="crumbs"><a href="/">Início</a> › ${esc(prod.nome)}</p>
+      <h1>${esc(prod.h1)}</h1><p class="lead">${esc(prod.lead)}</p><a class="btn big" href="/app#cadastro">Começar grátis</a></div></section>
+      <section><div class="wrap two">${prod.blocos.map(([t, l]) => `<div><h2>${esc(t)}</h2><ul class="check">${l.map((i) => `<li>${esc(i)}</li>`).join("")}</ul></div>`).join("")}</div></section>
+      <section class="alt"><div class="wrap"><h2>Perguntas frequentes</h2>${prod.faq.map(([a, b]) => `<details><summary>${esc(a)}</summary><p>${esc(b)}</p></details>`).join("")}</div></section>
+      <section><div class="wrap"><h2>Veja também</h2><div class="links">${outros.map(([k, x]) => `<a href="/${k}">${esc(x.nome)}</a>`).join("")}<a href="/prospeccao">Empresas por nicho</a></div></div></section>`;
+    return res.send(layout({ site, path: "/" + req.query.produto, title: prod.title, desc: prod.desc, body, ld: [breadcrumb(site, [["Início", "/"], [prod.nome, "/" + req.query.produto]])] }));
+  }
 
   if (page === "nichos") {
     const groups = [...new Set(NICHES.map(n => n[1]))];

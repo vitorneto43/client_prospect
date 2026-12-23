@@ -28,7 +28,7 @@ export default async function handler(req, res) {
     if (site) { url = parseSite(site); if (!url) return fail(res, 400, "Esse endereço de site não parece certo. Exemplo: www.suaempresa.com.br"); }
     if (!(await allowed(req))) return fail(res, 429, "Limite de análises de hoje atingido. Tente de novo amanhã.");
     const city = typed ? await cityName(typed) : "";
-    const [found, data] = await Promise.all([searches(terms, city), url ? readSite(url) : null]);
+    const [found, data] = await Promise.all([searches(terms, city), url ? readSite(url, terms) : null]);
     if (!found.length) return fail(res, 422, `Não achei pesquisas para “${biz}”. Tente um nome mais simples, como “dentista” ou “oficina mecânica”.`);
     res.status(200).json(report({ biz, city, found, site: data, terms }));
   } catch (e) {
@@ -55,7 +55,7 @@ async function allowed(req) {
 
 /* ---------- o que as pessoas pesquisam (sugestões do próprio Google) ---------- */
 // Quem pesquisa isto não quer contratar a empresa
-const NOT_CLIENT = /\b(salario|vagas?|emprego|curso|faculdade|estagio|concurso|desenho|png|logo|frases?|significado|cnpj|cbo|cnae|piso salarial|gratis|gratuit[oa]s?|sus|publico|jogo|filme|novela|fantasia|letra|download|instagram|facebook|tiktok|em ingles|como ser|quanto ganha|como se tornar|o que faz|o que e|prompts?|ia|chatgpt|contribu\w+|exemplos?|pdf|tcc|resumo|historia|livres?|como fazer|passo a passo|sozinho|caseir[oa]|meme|musica|mei|codigo|jogos|avaliacoes sobre|abrir|montar|franquias?|como criar|dentro de \d+)\b/;
+const NOT_CLIENT = /\b(salario|vagas?|emprego|curso|faculdade|estagio|concurso|desenho|png|logo|frases?|significado|cnpj|cbo|cnae|piso salarial|gratis|gratuit[oa]s?|sus|publico|jogo|filme|novela|fantasia|letra|download|instagram|facebook|tiktok|em ingles|como ser|quanto ganha|como se tornar|o que faz|o que e|prompts?|ia|chatgpt|contribu\w+|exemplos?|pdf|tcc|resumo|historia|livres?|como fazer|passo a passo|sozinho|caseir[oa]|meme|musica|mei|codigo|jogos|avaliacoes sobre|livros?|trabalhar|abrir|montar|franquias?|como criar|dentro de \d+)\b/;
 const PLACES = "sao paulo|sp|rio de janeiro|rj|belo horizonte|bh|mg|brasilia|df|salvador|ba|fortaleza|ce|recife|pe|curitiba|pr|porto alegre|rs|manaus|am|goiania|go|belem|campinas|florianopolis|sc|natal|rn|joao pessoa|pb|maceio|al|aracaju|teresina|sao luis|vitoria|cuiaba|campo grande|guarulhos|osasco|santos|sorocaba|ribeirao preto|uberlandia|joinville|londrina|niteroi|sao goncalo|duque de caxias|nova iguacu|santo andre|sao bernardo|portugal|lisboa".split("|");
 // "pdf" e "grátis" atrapalham um dentista, mas são o cliente de um conversor de PDF
 function notClient(n, term, city) {
@@ -78,7 +78,7 @@ const VAGUE = /^(lojas?|empresas?|servicos?|comercio|vendas?|consultoria|autonom
 // Quem faz software não quer "softwares para arquitetura" (quem procura isso quer um programa pronto). O cliente dele procura assim:
 const TECH = /^(softwares?|sistemas?|aplicativos?|apps?|sites?|tecnologia|ti|programacao|programador|desenvolvedor(a|es)?|(empresa|fabrica|construtora|criacao|desenvolvimento|criador|desenvolvedor)a? (de |em )?(softwares?|sistemas?|aplicativos?|apps?|sites?|tecnologia|ti|web).*)$/;
 const TECH_TERMS = ["software sob medida", "empresa de software", "desenvolvimento de sistemas", "empresa que cria aplicativo", "criação de aplicativos", "criação de sites", "sistema para empresa"];
-const NOT_TECH = /\b(abertos?|multiplataforma|fatec|linguagens?|programas?|java|python|wordpress|wix|canva|android studio|figma|do zero|online|analise|tecnologo|engenharia|no code|operaciona\w+|informacao|mais usad\w+|ficha|contrato|modelo|template|ads|senac|senai|uninter|estacio|unopar|anhanguera|ead|notas?|bacharel\w*|grade|disciplina|livro|apostila|carreira|google|microsoft|iphone)\b/;
+const NOT_TECH = /\b(abertos?|multiplataforma|fatec|linguagens?|programas?|java|python|wordpress|wix|canva|android studio|figma|do zero|online|analise|tecnologo|engenharia|no code|operaciona\w+|informacao|mais usad\w+|ficha|contrato|template|ads|senac|senai|uninter|estacio|unopar|anhanguera|ead|notas?|bacharel\w*|grade|disciplina|livro|apostila|carreira|google|microsoft|iphone)\b/;
 
 // "Softwares" solto vira o que o cliente procura
 const LOOSE = [[/^(softwares?|sistemas?|programas?|tecnologia|ti|programacao)$/, ["software sob medida", "empresa de software", "desenvolvimento de sistemas"]], [/^(aplicativos?|apps?)$/, ["empresa que cria aplicativo", "criação de aplicativos"]], [/^(sites?|web ?sites?)$/, ["criação de sites"]]];
@@ -109,7 +109,7 @@ async function cityName(typed) {
 }
 
 async function searches(terms, city) {
-  const key = norm(`v7|${terms.join("|")}|${city}`);
+  const key = norm(`v8|${terms.join("|")}|${city}`);
   const [old] = await q("select lista from topo_buscas where chave = $1 and em > now() - interval '7 days'", [key]);
   if (old) return old.lista;
   const [biz, ...more] = terms;
@@ -233,7 +233,7 @@ export function parsePage(url, html) {
   };
 }
 
-async function readSite(url) {
+async function readSite(url, terms = []) {
   let home = await open(url.href).catch(() => null);
   if (!home && url.protocol === "https:") home = await open(url.href.replace("https:", "http:")).catch(() => null);
   if (!home) throw oops(422, "Não consegui abrir esse site. Confira o endereço. Se ele estiver certo, o site pode estar fora do ar, e aí o Google também não entra.");
@@ -250,9 +250,12 @@ async function readSite(url) {
       seen.add(k); next.push(u.href);
     } catch { /* link quebrado */ }
   }
+  const keys = [...new Set(terms.flatMap(words).filter((w) => !SAME.has(w)).map(stem)), "prec", "plano", "servic", "quanto"];
+  const rank = (u) => { const p = norm(decodeURI(new URL(u).pathname)); return keys.filter((k) => p.includes(k)).length; };
+  next.sort((a, b) => rank(b) - rank(a));
   const [robots, map, ...more] = await Promise.all([
     open(base.origin + "/robots.txt", 5000).catch(() => null), open(base.origin + "/sitemap.xml", 5000).catch(() => null),
-    ...next.slice(0, 20).map((u) => open(u, 7000).catch(() => null)),
+    ...next.slice(0, 24).map((u) => open(u, 7000).catch(() => null)),
   ]);
   const rtxt = robots?.status === 200 && !/<html/i.test(robots.text) ? robots.text : "";
   return {
@@ -280,7 +283,7 @@ const covers = (text, list) => { const n = " " + norm(text); return list.length 
 
 /** Uma página do site responde essa pesquisa? "pronto" = no título ou no H1; "fraco" = só no meio do texto. */
 export function coverage(text, biz, city, pages) {
-  const core = words(text).filter((w) => !SAME.has(w)), want = (core.length ? core : words(text)).filter((w) => !/^(mim|perto|melhor|melhores|agora|hoje|proximo|proxima)$/.test(w));
+  const core = words(text).filter((w) => !SAME.has(w)), want = (core.length ? core : words(text)).filter((w) => !/^(mim|perto|melhor|melhores|agora|hoje|proximo|proxima|gratis|gratuit\w+|online|app|site)$/.test(w));
   if (pages.some((p) => covers(`${p.title} ${p.h1.join(" ")}`, want))) return "pronto";
   if (pages.some((p) => covers(`${p.title} ${p.h1.join(" ")} ${p.h2.join(" ")} ${p.text}`, want))) return "fraco";
   return "falta";
@@ -307,13 +310,15 @@ export function brandOf(title, host) {
   return String(title ?? "").split(/\s*[|•·–—:]\s*|\s-\s/).find((x) => { const n = norm(x).replace(/[^a-z0-9]/g, ""); return n.length > 2 && (h.includes(n) || n.includes(h)); }) ?? "";
 }
 
+const FILLER = /^(precos?|valor|valores|quanto|custa|custo|barat\w+|popular|promocao|orcamento|tabela|melhor|melhores|indicacao|bom|site|app|aplicativo|ferramentas?|software|sistema|programa|conversor|gratis|gratuit\w+|online|brasil)$/;
 export function report({ biz, city, found, site, terms = termsOf(biz) }) {
   const pages = site?.pages ?? [], em = IN(city), brand = pages[0]?.name || brandOf(pages[0]?.title, site?.host) || "Nome da empresa";
   const all = pages.map((p) => `${p.title} ${p.h1.join(" ")} ${p.h2.join(" ")} ${p.text}`).join(" ");
   const list = found.map(({ text, term }, i) => {
     const it = intent(text, term, city);
     // Assunto a mais ("para crianças", "de mobilidade urbana"): só vale se o site mostra que a empresa trabalha com isso
-    if (site && it.kind === "detalhe" && !covers(all, it.rest.map(norm))) return null;
+    const extra = it.rest.map(norm).filter((w) => !FILLER.test(w));
+    if (site && /^(detalhe|preco|confianca)$/.test(it.kind) && extra.length && !covers(all, extra)) return null;
     const kind = it.kind === "principal" && (terms.tech || term !== terms[0]) ? "servico" : it.kind;
     const status = kind === "mapa" ? "mapa" : !site ? "sem-site" : coverage(text, biz, city, pages);
     return { text, term, kind, rest: it.rest.join(" "), status, order: i };
@@ -331,6 +336,8 @@ export function report({ biz, city, found, site, terms = termsOf(biz) }) {
     const tidy = (t) => t.replace(/\s+/g, " ").replace(/ ([:,.|])/g, (m, c) => (c === "|" ? m : c)).trim();
     if (!city) {
       if (kind === "principal") Object.assign(f, { t: "Diga no título da página inicial o que o produto faz", w: "É a pesquisa mais importante. O Google precisa ler isso logo no título.", s: ["Troque o título da página inicial pelo de baixo.", "Escreva a mesma ideia no título grande (H1).", "Logo abaixo, diga para quem é e coloque o botão de começar."], desc: `${cap(b)}: conheça as funções, veja os planos e comece agora.` });
+      if (kind === "servico") Object.assign(f, { s: ["Diga em uma frase o que a pessoa consegue fazer ali.", "Mostre as funções, com imagem da tela, e responda às dúvidas comuns.", "Termine com o botão de começar ou testar."], desc: `${cap(b)}: veja como funciona, o que está incluído e comece agora.` });
+      if (kind === "preco") { f.s[2] = "Ponha o botão de começar logo depois da tabela."; f.desc = `Quanto custa: veja os planos de ${b}, o que cada um inclui e como começar.`; }
       f.s = f.s.map((x) => x.replace(" e a sua cidade", ""));
     }
     return { titulo: f.t, porque: f.w, passos: f.s, novoTitulo: tidy(f.title), novaDescricao: tidy(f.desc), buscas: g.map((s) => s.text), v: value };
@@ -356,7 +363,7 @@ function technical(site, city) {
   return [
     c(12, !site.blocked && !h.noindex, "O Google pode mostrar o site", site.blocked ? "O arquivo robots.txt está proibindo o Google de entrar. É o primeiro conserto: tire o “Disallow: /”." : "A página inicial tem uma ordem “noindex”, que esconde o site do Google. Tire isso primeiro."),
     c(8, h.text.length >= 400, "O texto da página aparece para o Google", "Achei quase nenhum texto na página inicial. Ela pode ser só imagem ou montada por programa. Escreva os serviços em texto."),
-    c(6, h.title.length >= 15 && h.title.length <= 70, "Título com tamanho bom", h.title ? `O título atual é “${h.title.slice(0, 90)}” (${h.title.length} letras). Deixe entre 15 e 65, com serviço e cidade.` : "A página inicial não tem título. É o texto azul que aparece no Google."),
+    c(6, h.title.length >= 15 && h.title.length <= 70, "Título com tamanho bom", h.title ? `O título atual é “${h.title.slice(0, 90)}” (${h.title.length} letras). Deixe entre 15 e 65${city ? ", com serviço e cidade" : ", dizendo o que o produto faz"}.` : "A página inicial não tem título. É o texto azul que aparece no Google."),
     c(4, h.desc.length >= 50 && h.desc.length <= 180, "Descrição que convida ao clique", h.desc ? `A descrição tem ${h.desc.length} letras. Deixe entre 70 e 155, com um motivo para clicar.` : "Falta a descrição, o texto cinza que aparece embaixo do título no Google."),
     c(4, h.h1.length >= 1, "Título grande na página (H1)", "A página inicial não tem um título principal (H1). Coloque um, com serviço e cidade."),
     ...(!city ? [] : [c(5, covers(all, words(city)), "A cidade está escrita no site", `Não achei “${city}” no texto. Sem isso o Google não sabe onde você atende.`)]),
