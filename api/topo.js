@@ -246,26 +246,28 @@ async function readSite(url, terms = []) {
     try {
       const u = new URL(l, base); u.hash = ""; u.search = "";
       const k = u.href.replace(/\/$/, "");
-      if (u.hostname.replace(/^www\./, "") !== base.hostname.replace(/^www\./, "") || seen.has(k) || !/^https?:$/.test(u.protocol) || /\.(pdf|jpe?g|png|webp|gif|zip|docx?|xlsx?|mp4)$/i.test(u.pathname) || /login|carrinho|cart|conta|admin|politica|privac|termos/i.test(u.pathname)) continue;
+      if (u.hostname.replace(/^www\./, "") !== base.hostname.replace(/^www\./, "") || seen.has(k) || !/^https?:$/.test(u.protocol) || /\.(pdf|jpe?g|png|webp|gif|zip|docx?|xlsx?|mp4)$/i.test(u.pathname) || /(^|\/)(login|entrar|carrinho|cart|checkout|minha-conta|admin|wp-admin|politica[^/]*|privac[^/]*|termos[^/]*)(\/|$)/i.test(u.pathname)) continue;
       seen.add(k); next.push(u.href);
     } catch { /* link quebrado */ }
   }
   const keys = [...new Set(terms.flatMap(words).filter((w) => !SAME.has(w)).map(stem)), "prec", "plano", "servic", "quanto"];
   const rank = (u) => { const p = norm(decodeURI(new URL(u).pathname)); return keys.filter((k) => p.includes(k)).length; };
   next.sort((a, b) => rank(b) - rank(a));
-  const [robots, map, ...more] = await Promise.all([
-    open(base.origin + "/robots.txt", 5000).catch(() => null), open(base.origin + "/sitemap.xml", 5000).catch(() => null),
-    ...next.slice(0, 24).map((u) => open(u, 7000).catch(() => null)),
+  // Respeita o robots.txt: o que o site fecha para buscadores não é lido nem entra na nota
+  const robots = await open(base.origin + "/robots.txt", 5000).catch(() => null);
+  const rtxt = robots?.status === 200 && !/<html/i.test(robots.text) ? robots.text : "", shut = blocksAll(rtxt);
+  const next2 = shut ? next : next.filter((u) => allowedPath(rtxt, new URL(u).pathname));
+  const [map, ...more] = await Promise.all([
+    open(base.origin + "/sitemap.xml", 5000).catch(() => null),
+    ...next2.slice(0, 24).map((u) => open(u, 7000).catch(() => null)),
   ]);
-  const rtxt = robots?.status === 200 && !/<html/i.test(robots.text) ? robots.text : "";
   return {
-    host: base.hostname, https: base.protocol === "https:", ms: home.ms, blocked: blocksAll(rtxt),
+    host: base.hostname, https: base.protocol === "https:", ms: home.ms, blocked: shut,
     sitemap: /^\s*sitemap\s*:/im.test(rtxt) || (map?.status === 200 && /<(urlset|sitemapindex)/i.test(map.text)),
     pages: [root, ...more.filter((p) => p?.status === 200 && /html/i.test(p.type)).map((p) => parsePage(p.url, p.text))],
   };
 }
-/** robots.txt que fecha o site inteiro para o Google */
-export function blocksAll(txt) {
+function robotRules(txt) {
   let agents = [], open = false; const rules = {};
   for (const line of txt.split(/\r?\n/)) {
     const m = line.replace(/#.*/, "").match(/^\s*([a-z-]+)\s*:\s*(.*?)\s*$/i); if (!m) continue;
@@ -273,13 +275,26 @@ export function blocksAll(txt) {
     if (k === "user-agent") { if (!open) agents = []; agents.push(v.toLowerCase()); open = true; rules[v.toLowerCase()] ??= []; }
     else if (k === "allow" || k === "disallow") { open = false; for (const a of agents) rules[a].push([k, v]); }
   }
-  const r = rules.googlebot ?? rules["*"] ?? [];
+  return rules.googlebot ?? rules["*"] ?? [];
+}
+/** Vale a regra mais longa que combina, como o Google faz */
+export function allowedPath(txt, path) {
+  let best = ["allow", ""];
+  for (const [k, v] of robotRules(txt)) {
+    if (!v || !new RegExp("^" + v.replace(/[.+?^{}()|[\]\\]/g, "\\$&").replace(/\*/g, ".*")).test(path)) continue;
+    if (v.length > best[1].length || (v.length === best[1].length && k === "allow")) best = [k, v];
+  }
+  return best[0] === "allow";
+}
+/** robots.txt que fecha o site inteiro para o Google */
+export function blocksAll(txt) {
+  const r = robotRules(txt);
   return r.some(([k, v]) => k === "disallow" && v === "/") && !r.some(([k, v]) => k === "allow" && v === "/");
 }
 
 /* ---------- nota e recomendações ---------- */
 const SYN = { prec: "(prec|valor|r\\$)", valo: "(prec|valor|r\\$)", cust: "(prec|valor|custa)", aber: "(abert|atendimento|horario|funcionamento)", "24h": "24" };
-const covers = (text, list) => { const n = " " + norm(text); return list.length > 0 && list.every((w) => { const s = stem(w); const x = SYN[s] ?? SYN[s.slice(0, 4)]; return new RegExp(`[^a-z0-9]${x ?? s + (s.length < 5 ? "s?(?![a-z0-9])" : "")}`).test(n); }); };
+const covers = (text, list) => { const n = " " + norm(text); return list.length > 0 && list.every((w) => { const s = stem(w); const x = SYN[s] ?? SYN[s.slice(0, 4)]; return new RegExp(`[^a-z0-9]${x ?? s + (w.length < 5 ? "s?(?![a-z0-9])" : "")}`).test(n); }); };
 
 /** Uma página do site responde essa pesquisa? "pronto" = no título ou no H1; "fraco" = só no meio do texto. */
 export function coverage(text, biz, city, pages) {
