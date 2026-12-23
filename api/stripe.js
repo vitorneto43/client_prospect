@@ -3,7 +3,7 @@ import { q } from "./_lib.js";
 
 // Webhook do Stripe: ativa, renova e cancela os planos automaticamente.
 // No Stripe: Developers → Webhooks → endpoint https://SEU-SITE/api/stripe com os eventos
-// checkout.session.completed, invoice.paid e customer.subscription.deleted.
+// checkout.session.completed, invoice.paid, customer.subscription.deleted e charge.refunded.
 export default async function handler(req, res) {
   if (req.method !== "POST") return res.status(405).end();
   const secret = process.env.STRIPE_WEBHOOK_SECRET;
@@ -17,13 +17,23 @@ export default async function handler(req, res) {
       const plan = planOf(o);
       if (plan) await q("update users set plan = $2, plan_until = now() + interval '35 days', stripe_customer = coalesce($3, stripe_customer) where id = $1",
         [o.client_reference_id, plan, o.customer || null]);
+      await payment(plan && o.payment_status === "paid" && o.invoice, o.customer, o.amount_total, o.currency);
     } else if (ev.type === "invoice.paid" && o.customer) {
       await q("update users set plan_until = now() + interval '35 days' where stripe_customer = $1 and plan <> 'free'", [o.customer]);
+      await payment(o.id, o.customer, o.amount_paid, o.currency);
+    } else if (ev.type === "charge.refunded" && o.invoice && o.refunded) {
+      await q("update cp_payments set refunded = true where id = $1", [o.invoice]);
     } else if (ev.type === "customer.subscription.deleted" && o.customer) {
       await q("update users set plan = 'free', plan_until = null where stripe_customer = $1", [o.customer]);
     }
     res.json({ received: true });
   } catch (e) { res.status(500).send(e.message); }
+}
+
+// Guarda o pagamento uma vez só: a fatura é a mesma nos dois avisos do Stripe
+async function payment(invoice, customer, cents, currency) {
+  if (!invoice || !customer || !(cents > 0)) return;
+  await q("insert into cp_payments (id, customer, cents, currency) values ($1, $2, $3, $4) on conflict (id) do nothing", [invoice, customer, cents, currency || "brl"]);
 }
 
 // Descobre o plano: metadado "plan" no link de pagamento, ou o ID do link configurado na Vercel

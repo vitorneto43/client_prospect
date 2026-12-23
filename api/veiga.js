@@ -26,7 +26,7 @@ const DAILY = 30;          // primeiros contatos por dia: protege o seu número 
 const MAX_CONTACTS = 3;    // no máximo 3 mensagens sem resposta para a mesma empresa
 
 let ready = null;
-function schema() {
+export function schema() {
   return (ready ??= (async () => {
     await q(`create table if not exists vs_leads (
       id uuid primary key default gen_random_uuid(), sid text, name text not null, email text, whatsapp text,
@@ -53,14 +53,14 @@ function schema() {
 }
 
 // Contador com prazo: devolve true enquanto estiver dentro do limite
-async function allow(key, max, minutes) {
+export async function allow(key, max, minutes) {
   const [r] = await q(`insert into vs_limits (key, count, until) values ($1, 1, now() + $2 * interval '1 minute')
     on conflict (key) do update set count = case when vs_limits.until < now() then 1 else vs_limits.count + 1 end,
       until = case when vs_limits.until < now() then excluded.until else vs_limits.until end returning count`, [key, minutes]);
   return Number(r.count) <= max;
 }
 // O endereço do visitante nunca é guardado: só um código embaralhado que muda todo dia
-function visitor(req) {
+export function visitor(req) {
   const ip = req.headers["x-real-ip"] || String(req.headers["x-forwarded-for"] || "").split(",")[0].trim() || "?";
   const salt = process.env.DATABASE_URL || process.env.POSTGRES_URL || "";
   return crypto.createHash("sha256").update(ip + salt + new Date().toISOString().slice(0, 10)).digest("hex").slice(0, 24);
@@ -256,7 +256,7 @@ export default async function handler(req, res) {
 }
 
 // Trocar a PAINEL_SENHA derruba os acessos antigos
-function isOwner(req) {
+export function isOwner(req) {
   const pass = process.env.PAINEL_SENHA || "";
   if (pass.length < 10) return false;
   try { return verifyToken((req.headers.authorization || "").replace(/^Bearer\s+/i, "")) === OWNER + ":" + sha(pass).toString("hex").slice(0, 16); }

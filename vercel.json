@@ -11,8 +11,10 @@
     "api/search.js": { "maxDuration": 60 },
     "api/enrich.js": { "maxDuration": 30 },
     "api/topo.js": { "maxDuration": 40 },
-    "api/veiga.js": { "maxDuration": 60 }
+    "api/veiga.js": { "maxDuration": 60 },
+    "api/parceria.js": { "maxDuration": 60 }
   },
+  "crons": [{ "path": "/api/parceria", "schedule": "0 11 * * *" }],
   "headers": [
     { "source": "/assets/(.*)", "headers": [{ "key": "Cache-Control", "value": "public, max-age=300, must-revalidate" }] },
     { "source": "/(.*)", "headers": [{ "key": "X-Content-Type-Options", "value": "nosniff" }, { "key": "Referrer-Policy", "value": "strict-origin-when-cross-origin" }] }

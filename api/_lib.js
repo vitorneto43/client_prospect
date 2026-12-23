@@ -39,6 +39,9 @@ function ensureSchema(sql) {
       created_at timestamptz not null default now())`);
     await run(`create index if not exists acts_user on activities (user_id, created_at desc)`);
     await run(`create table if not exists usage (user_id uuid references users on delete cascade, month text, count integer not null default 0, primary key (user_id, month))`);
+    // Pagamentos confirmados pelo Stripe (usados para calcular a comissão dos parceiros)
+    await run(`create table if not exists cp_payments (
+      id text primary key, customer text not null, cents integer not null, currency text not null, paid_at timestamptz not null default now(), refunded boolean not null default false)`);
   })().catch(e => { _ready = null; throw e; }));
 }
 
