@@ -21,12 +21,13 @@ export default async function handler(req, res) {
     const b = body(req), biz = clean(b.negocio, 50), typed = clean(b.cidade, 50), site = clean(b.site, 200);
     if (biz.length < 3) return fail(res, 400, "Escreva o tipo de negócio, por exemplo: dentista.");
     const services = clean(b.servicos, 200).split(/[,;]/).map((x) => x.trim()).filter((x) => x.length >= 3).slice(0, 5);
+    const site0 = parseSite(site), brandName = isBrand(biz, site0?.hostname, typed), terms = termsOf(biz, services, brandName);
+    if (!terms.length) return fail(res, 400, `“${biz}” é o nome da empresa. Em “O que a empresa faz”, escreva o tipo de negócio, como “dentista” ou “sistema para condomínio”.`);
     if (!services.length && VAGUE.test(norm(biz))) return fail(res, 400, `“${biz}” é amplo demais. Diga o que você vende, como “loja de roupas”, ou preencha os serviços.`);
-    if (typed.length < 2) return fail(res, 400, "Escreva a cidade.");
     let url = null;
     if (site) { url = parseSite(site); if (!url) return fail(res, 400, "Esse endereço de site não parece certo. Exemplo: www.suaempresa.com.br"); }
     if (!(await allowed(req))) return fail(res, 429, "Limite de análises de hoje atingido. Tente de novo amanhã.");
-    const city = await cityName(typed), terms = termsOf(biz, services);
+    const city = typed ? await cityName(typed) : "";
     const [found, data] = await Promise.all([searches(terms, city), url ? readSite(url) : null]);
     if (!found.length) return fail(res, 422, `Não achei pesquisas para “${biz}”. Tente um nome mais simples, como “dentista” ou “oficina mecânica”.`);
     res.status(200).json(report({ biz, city, found, site: data, terms }));
@@ -56,6 +57,13 @@ async function allowed(req) {
 // Quem pesquisa isto não quer contratar a empresa
 const NOT_CLIENT = /\b(salario|vagas?|emprego|curso|faculdade|estagio|concurso|desenho|png|logo|frases?|significado|cnpj|cbo|cnae|piso salarial|gratis|gratuit[oa]s?|sus|publico|jogo|filme|novela|fantasia|letra|download|instagram|facebook|tiktok|em ingles|como ser|quanto ganha|como se tornar|o que faz|o que e|prompts?|ia|chatgpt|contribu\w+|exemplos?|pdf|tcc|resumo|historia|livres?|como fazer|passo a passo|sozinho|caseir[oa]|meme|musica|mei|codigo|jogos|avaliacoes sobre|abrir|montar|franquias?|como criar|dentro de \d+)\b/;
 const PLACES = "sao paulo|sp|rio de janeiro|rj|belo horizonte|bh|mg|brasilia|df|salvador|ba|fortaleza|ce|recife|pe|curitiba|pr|porto alegre|rs|manaus|am|goiania|go|belem|campinas|florianopolis|sc|natal|rn|joao pessoa|pb|maceio|al|aracaju|teresina|sao luis|vitoria|cuiaba|campo grande|guarulhos|osasco|santos|sorocaba|ribeirao preto|uberlandia|joinville|londrina|niteroi|sao goncalo|duque de caxias|nova iguacu|santo andre|sao bernardo|portugal|lisboa".split("|");
+// "pdf" e "grátis" atrapalham um dentista, mas são o cliente de um conversor de PDF
+function notClient(n, term, city) {
+  let t = n;
+  for (const w of norm(term).split(/\s+/)) t = t.replace(new RegExp(`\\b${w.replace(/[^a-z0-9]/g, "")}s?\\b`, "g"), " ");
+  if (!city) t = t.replace(/\b(gratis|gratuit[oa]s?|download|online|pdf)\b/g, " ");
+  return NOT_CLIENT.test(t);
+}
 const has = (text, w) => new RegExp(`(^|[^a-z0-9])${w.replace(/[^a-z0-9 ]/g, "")}([^a-z0-9]|$)`).test(text);
 
 async function suggest(text) {
@@ -72,11 +80,23 @@ const TECH = /^(softwares?|sistemas?|aplicativos?|apps?|sites?|tecnologia|ti|pro
 const TECH_TERMS = ["software sob medida", "empresa de software", "desenvolvimento de sistemas", "empresa que cria aplicativo", "criação de aplicativos", "criação de sites", "sistema para empresa"];
 const NOT_TECH = /\b(abertos?|multiplataforma|fatec|linguagens?|programas?|java|python|wordpress|wix|canva|android studio|figma|do zero|online|analise|tecnologo|engenharia|no code|operaciona\w+|informacao|mais usad\w+|ficha|contrato|modelo|template|ads|senac|senai|uninter|estacio|unopar|anhanguera|ead|notas?|bacharel\w*|grade|disciplina|livro|apostila|carreira|google|microsoft|iphone)\b/;
 
+// "Softwares" solto vira o que o cliente procura
+const LOOSE = [[/^(softwares?|sistemas?|programas?|tecnologia|ti|programacao)$/, ["software sob medida", "empresa de software", "desenvolvimento de sistemas"]], [/^(aplicativos?|apps?)$/, ["empresa que cria aplicativo", "criação de aplicativos"]], [/^(sites?|web ?sites?)$/, ["criação de sites"]]];
+
+/** A pessoa escreveu o nome da empresa no lugar do ramo? ("Veiga Softwares" em veigasoftwares.com.br) */
+export function isBrand(biz, host, city = "") {
+  const b = norm(biz).replace(/[^a-z0-9]/g, ""), h = norm(host).replace(/^www\./, "").split(".")[0].replace(/[^a-z0-9]/g, "");
+  if (!h || b.length < 4 || (city && words(city).some((w) => words(biz).includes(w)))) return false;
+  return h === b || (words(biz).length > 1 && h.includes(b));
+}
+
 /** Os serviços que vão ser pesquisados. O primeiro é o principal. */
-export function termsOf(biz, services = []) {
-  const tech = TECH.test(norm(biz));
-  const list = tech ? (services.length ? services : TECH_TERMS) : [biz, ...services], seen = new Set();
-  const out = list.filter((t) => { const k = norm(t); return seen.has(k) ? false : seen.add(k); });
+export function termsOf(biz, services = [], brandName = false) {
+  const n = norm(biz), named = brandName || /^\S+ (softwares?|sistemas|tecnologia|apps)$/.test(n) && !TECH.test(n);
+  const tech = named ? /(software|sistemas|tecnologia|apps?)\b|softwares/.test(n) : TECH.test(n);
+  const wide = services.flatMap((t) => LOOSE.find(([re]) => re.test(norm(t)))?.[1] ?? [t]);
+  const list = tech ? (wide.length ? wide : TECH_TERMS) : [...(named ? [] : [biz]), ...wide], seen = new Set();
+  const out = list.filter((t) => { const k = norm(t); return seen.has(k) ? false : seen.add(k); }).slice(0, 7);
   return Object.assign(out, { tech });
 }
 
@@ -89,11 +109,13 @@ async function cityName(typed) {
 }
 
 async function searches(terms, city) {
-  const key = norm(`v6|${terms.join("|")}|${city}`);
+  const key = norm(`v7|${terms.join("|")}|${city}`);
   const [old] = await q("select lista from topo_buscas where chave = $1 and em > now() - interval '7 days'", [key]);
   if (old) return old.lista;
   const [biz, ...more] = terms;
-  const seeds = terms.tech
+  const seeds = !city
+    ? terms.flatMap((t) => [[t, 8], [`${t} `, 7], [`melhor ${t}`, 5], [`quanto custa ${t}`, 5], [`${t} para `, 5]])
+    : terms.tech
     ? terms.flatMap((t) => [[t, 6], [`${t} ${city}`, 7], [`quanto custa ${t}`, 5]])
     : [[`${biz} ${city}`, 10], [`${biz} em ${city} `, 8], [`${biz} preço ${city}`, 7], [`${biz} 24 horas ${city}`, 6], [`${biz} aberto`, 6], [`${biz} sábado`, 5], [`${biz} perto de mim`, 6], [`melhor ${biz} ${city}`, 5], [`${biz} para `, 4], [`quanto custa ${biz}`, 4], [biz, 4],
       ...more.flatMap((t) => [[t, 6], [`${t} ${city}`, 7], [`quanto custa ${t}`, 5]])];
@@ -119,7 +141,7 @@ export function rank(terms, city, lists) {
   const c = norm(city), points = new Map();
   for (const [list, weight] of lists) list.forEach((s, i) => {
     const text = clean(s.replace(/[\/|]/g, " "), 80).toLowerCase(), n = norm(text), term = termIn(text, terms);
-    if (!term || NOT_CLIENT.test(n) || (terms.tech && NOT_TECH.test(n))) return;
+    if (!term || notClient(n, term, city) || (terms.tech && NOT_TECH.test(n))) return;
     if (PLACES.some((p) => p !== c && !has(c, p) && has(n.replace(c, " "), p))) return;
     const id = words(n).sort().join(" "), old = points.get(id);
     points.set(id, { text: old?.text ?? text, term, p: (old?.p ?? 0) + weight * (1 - i / 14) });
@@ -128,6 +150,7 @@ export function rank(terms, city, lists) {
   for (const s of all) {
     const { kind } = intent(s.text, s.term, city), k = kind === "principal" ? "principal:" + s.term : kind;
     // "lilo oficina mecânica recife", "a oficina premium recife": nome de um concorrente, não uma busca pelo serviço
+    if (!city && /^(mapa|horario|casa|contato)$/.test(kind)) continue;
     if (kind === "lugar" && !norm(s.text).startsWith(norm(s.term))) continue;
     perKind[k] = (perKind[k] ?? 0) + 1;
     if (perKind[k] <= (kind === "detalhe" ? 4 : kind === "principal" ? 3 : 5)) kept.push({ text: s.text, term: s.term });
@@ -151,7 +174,7 @@ export function intent(text, biz, city) {
   if (/\b(domicilio|delivery|em casa|a domicilio)\b/.test(n)) return { kind: "casa", rest };
   if (/\b(telefone|whatsapp|contato|endereco)\b/.test(n)) return { kind: "contato", rest };
   if (!r) return { kind: "principal", rest };
-  return { kind: words(city).every((w) => words(n).includes(w)) ? "lugar" : "detalhe", rest };
+  return { kind: city && words(city).every((w) => words(n).includes(w)) ? "lugar" : "detalhe", rest };
 }
 
 /* ---------- leitura do site ---------- */
@@ -206,7 +229,7 @@ export function parsePage(url, html) {
     noindex: /noindex/i.test(meta("robots") + meta("googlebot")), viewport: !!meta("viewport"),
     h1: h(1), h2: h(2), text: plain(bodyHtml).slice(0, 60000), imgs: imgs.length, noAlt: imgs.filter((i) => tagAttr(i, "alt") === null).length,
     links, local: /"@type"\s*:\s*(\[[^\]]*)?"[^"]*(LocalBusiness|Dentist|Store|Restaurant|Clinic|Physician|LegalService|Attorney|AutoRepair|BeautySalon|HairSalon|Medical\w+|RealEstateAgent|Plumber|Electrician|Bakery|Hotel|VeterinaryCare|HealthClub|ProfessionalService|HomeAndConstructionBusiness)/i.test(ld),
-    hours: /openingHours/i.test(ld),
+    ficha: /"@type"\s*:\s*"(SoftwareApplication|WebApplication|MobileApplication|Product|Organization|VideoGame|WebSite|LocalBusiness|ProfessionalService)"/i.test(ld),
   };
 }
 
@@ -253,7 +276,7 @@ export function blocksAll(txt) {
 
 /* ---------- nota e recomendações ---------- */
 const SYN = { prec: "(prec|valor|r\\$)", valo: "(prec|valor|r\\$)", cust: "(prec|valor|custa)", aber: "(abert|atendimento|horario|funcionamento)", "24h": "24" };
-const covers = (text, list) => { const n = " " + norm(text); return list.length > 0 && list.every((w) => { const s = stem(w); return new RegExp(`[^a-z0-9]${SYN[s] ?? SYN[s.slice(0, 4)] ?? s}`).test(n); }); };
+const covers = (text, list) => { const n = " " + norm(text); return list.length > 0 && list.every((w) => { const s = stem(w); const x = SYN[s] ?? SYN[s.slice(0, 4)]; return new RegExp(`[^a-z0-9]${x ?? s + (s.length < 5 ? "s?(?![a-z0-9])" : "")}`).test(n); }); };
 
 /** Uma página do site responde essa pesquisa? "pronto" = no título ou no H1; "fraco" = só no meio do texto. */
 export function coverage(text, biz, city, pages) {
@@ -262,7 +285,7 @@ export function coverage(text, biz, city, pages) {
   if (pages.some((p) => covers(`${p.title} ${p.h1.join(" ")} ${p.h2.join(" ")} ${p.text}`, want))) return "fraco";
   return "falta";
 }
-const IN = (city) => (/^rio de janeiro$/i.test(norm(city)) ? "no " : /^(bahia|serra)$/.test(norm(city)) ? "na " : "em ") + city.replace(/(^|\s)([a-zà-ú])(?=[a-zà-ú]{2})/g, (m, a, b) => (/\s(d[aeo]s?)$/i.test(m) ? m : a + b.toUpperCase())).replace(/ (De|Da|Do|Das|Dos) /g, (m) => m.toLowerCase());
+const IN = (city) => !city ? "" : (/^rio de janeiro$/i.test(norm(city)) ? "no " : /^(bahia|serra)$/.test(norm(city)) ? "na " : "em ") + city.replace(/(^|\s)([a-zà-ú])(?=[a-zà-ú]{2})/g, (m, a, b) => (/\s(d[aeo]s?)$/i.test(m) ? m : a + b.toUpperCase())).replace(/ (De|Da|Do|Das|Dos) /g, (m) => m.toLowerCase());
 
 const FIX = {
   principal: (x) => ({ t: "Diga na página inicial o que você é e onde fica", w: "É a pesquisa mais importante. O Google precisa ler o serviço e a cidade logo no título.", s: ["Troque o título da página inicial pelo de baixo.", "Escreva a mesma ideia no título grande (H1) da página.", "Mostre endereço, telefone e bairros atendidos em texto, não só dentro de imagem."], title: `${x.B} ${x.em} | ${x.name}`, desc: `${x.B} ${x.em}. Veja serviços, endereço e horários e marque pelo WhatsApp.` }),
@@ -305,7 +328,12 @@ export function report({ biz, city, found, site, terms = termsOf(biz) }) {
     const kind = k.split(":")[0], b = g[0].term.toLowerCase();
     const f = FIX[kind]({ B: cap(b), b, em, name: clean(brand, 40), city: em.replace(/^\S+ /, ""), text: g[0].text, rest: g[0].rest, list: [...new Set(g.map((s) => s.rest).filter(Boolean))].join(", ") });
     const value = { principal: 100, servico: 40, preco: 30, horario: 28, mapa: 26, convenio: 22, casa: 14, contato: 14, confianca: 10, lugar: 18, detalhe: 0 }[kind] + 20 - g[0].order;
-    return { titulo: f.t, porque: f.w, passos: f.s, novoTitulo: f.title, novaDescricao: f.desc, buscas: g.map((s) => s.text), v: value };
+    const tidy = (t) => t.replace(/\s+/g, " ").replace(/ ([:,.|])/g, (m, c) => (c === "|" ? m : c)).trim();
+    if (!city) {
+      if (kind === "principal") Object.assign(f, { t: "Diga no título da página inicial o que o produto faz", w: "É a pesquisa mais importante. O Google precisa ler isso logo no título.", s: ["Troque o título da página inicial pelo de baixo.", "Escreva a mesma ideia no título grande (H1).", "Logo abaixo, diga para quem é e coloque o botão de começar."], desc: `${cap(b)}: conheça as funções, veja os planos e comece agora.` });
+      f.s = f.s.map((x) => x.replace(" e a sua cidade", ""));
+    }
+    return { titulo: f.t, porque: f.w, passos: f.s, novoTitulo: tidy(f.title), novaDescricao: tidy(f.desc), buscas: g.map((s) => s.text), v: value };
   }).sort((a, z) => z.v - a.v).map(({ v, ...f }) => f);
 
   const checks = site ? technical(site, city) : [];
@@ -331,15 +359,16 @@ function technical(site, city) {
     c(6, h.title.length >= 15 && h.title.length <= 70, "Título com tamanho bom", h.title ? `O título atual é “${h.title.slice(0, 90)}” (${h.title.length} letras). Deixe entre 15 e 65, com serviço e cidade.` : "A página inicial não tem título. É o texto azul que aparece no Google."),
     c(4, h.desc.length >= 50 && h.desc.length <= 180, "Descrição que convida ao clique", h.desc ? `A descrição tem ${h.desc.length} letras. Deixe entre 70 e 155, com um motivo para clicar.` : "Falta a descrição, o texto cinza que aparece embaixo do título no Google."),
     c(4, h.h1.length >= 1, "Título grande na página (H1)", "A página inicial não tem um título principal (H1). Coloque um, com serviço e cidade."),
-    c(5, covers(all, words(city)), "A cidade está escrita no site", `Não achei “${city}” no texto. Sem isso o Google não sabe onde você atende.`),
+    ...(!city ? [] : [c(5, covers(all, words(city)), "A cidade está escrita no site", `Não achei “${city}” no texto. Sem isso o Google não sabe onde você atende.`)]),
     c(5, every.length > 1, "Tem mais de uma página", "Só achei uma página. Com uma página só, você aparece em poucas pesquisas. Crie uma por serviço principal."),
     c(3, new Set(titles).size === titles.length, "Cada página tem título próprio", "Há páginas com o mesmo título. O Google não sabe qual mostrar. Dê um nome diferente a cada uma."),
     c(5, h.viewport, "Funciona no celular", "O site não está preparado para celular, e o Google olha primeiro a versão de celular."),
     c(4, site.ms < 2500, "Abre rápido", `A página demorou ${(site.ms / 1000).toFixed(1).replace(".", ",")} segundos para responder. Diminua as fotos ou troque a hospedagem.`),
     c(4, site.https, "Endereço seguro (cadeado)", "O site abre sem o cadeado (https). Ative o certificado na hospedagem, quase sempre é grátis."),
     c(3, site.sitemap, "Mapa do site para o Google", "Não achei o sitemap.xml. Crie e envie pelo Google Search Console, que é grátis."),
-    c(3, h.local, "Ficha da empresa no código", "Falta o dado estruturado de empresa local (nome, endereço, telefone e horário). Peça para quem cuida do site colocar “LocalBusiness”."),
-    c(3, /wa\.me|whatsapp|tel:/i.test(links), "WhatsApp ou telefone com um toque", "Não achei botão de WhatsApp nem telefone para tocar. O cliente chega e vai embora."),
+    !city ? c(3, h.ficha, "Ficha do produto no código", "Falta o dado estruturado que diz ao Google o que é o produto. Peça para quem cuida do site colocar “SoftwareApplication”, “Product” ou “Organization”.")
+    : c(3, h.local, "Ficha da empresa no código", "Falta o dado estruturado de empresa local (nome, endereço, telefone e horário). Peça para quem cuida do site colocar “LocalBusiness”."),
+    ...(!city ? [] : [c(3, /wa\.me|whatsapp|tel:/i.test(links), "WhatsApp ou telefone com um toque", "Não achei botão de WhatsApp nem telefone para tocar. O cliente chega e vai embora.")]),
     c(2, !imgs || noAlt / imgs <= 0.3, "Fotos com descrição", `${noAlt} de ${imgs} fotos estão sem descrição. Escreva o que aparece em cada uma.`),
   ];
 }
