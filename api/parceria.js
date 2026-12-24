@@ -1,6 +1,7 @@
 import crypto from "node:crypto";
 import { q, body, fail, signToken, verifyToken, hashPassword, checkPassword, sendMail } from "./_lib.js";
-import { allow, visitor, isOwner, schema as veigaSchema } from "./veiga.js";
+import { allow, visitor, isOwner, blocked, schema as veigaSchema } from "./veiga.js";
+import { free } from "./search.js";
 import { findCustomers, mailKey, docKey, phoneKey } from "./_parceria.js";
 
 // Programa de parceria da Veiga Softwares: cadastro do parceiro, indicações, varredor de pagamentos e comissões.
@@ -17,6 +18,13 @@ const PRODUCTS = {
   "FX": { key: "fx", url: "https://fx-kyhj.vercel.app/api/parceria" },
   "Client Prospect": { key: "client-prospect" }
 };
+// Busca de clientes para o parceiro. Muitos parceiros chamando pouco cada um: dá quantidade sem virar spam.
+const NICHES = {
+  "Real Condominimo": ["Condomínio", "Administradora de condomínios"],
+  "FX": ["Vidraçaria"],
+  "Client Prospect": ["Agência de marketing", "Contabilidade", "Seguros", "Gráfica rápida", "Confecção", "Software"]
+};
+const LEAD = { perSearch: 20, open: 60, daily: 20, messages: 2, searches: 12, keepDays: 7, retryDays: 3 };
 const PIX = ["celular", "email", "cpf", "cnpj", "aleatoria"];
 const text = (v, n) => String(v ?? "").trim().slice(0, n);
 const isMail = (v) => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v);
@@ -43,6 +51,13 @@ function schema() {
       product text not null, payment_ref text not null, paid_cents integer not null, currency text not null default 'brl', cents integer not null,
       status text not null default 'aberta', note text, paid_at timestamptz not null, settled_at timestamptz, created_at timestamptz not null default now(),
       unique (product, payment_ref))`);
+    // Empresas achadas pela busca: cada uma fica com um parceiro só
+    await q(`create table if not exists pa_leads (
+      id uuid primary key default gen_random_uuid(), partner_id uuid not null references pa_partners on delete cascade, product text not null,
+      name text not null, niche text, city text, state text, address text, phone text, whatsapp text, email text, website text,
+      source text not null, source_id text not null, contact_key text not null, status text not null default 'novo', contacts integer not null default 0,
+      first_contact timestamptz, last_contact timestamptz, created_at timestamptz not null default now(), unique (product, source, source_id), unique (product, contact_key))`);
+    await q("create index if not exists pa_leads_partner on pa_leads (partner_id, created_at)");
     await q("create table if not exists pa_scans (product text primary key, at timestamptz not null default now(), ok boolean not null, error text)");
   })().catch(e => { ready = null; throw e; }));
 }
@@ -197,6 +212,24 @@ async function newCode(name) {
   const base = name.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().split(/\s+/)[0].replace(/[^a-z]/g, "").slice(0, 12) || "parceiro";
   for (;;) { const c = base + crypto.randomInt(100, 10000); if (!(await q("select 1 as x from pa_partners where code = $1", [c])).length) return c; }
 }
+// Conta quem recebeu a primeira mensagem hoje
+async function calledToday(id) {
+  const [r] = await q("select count(*)::int as n from pa_leads where partner_id = $1 and (first_contact at time zone 'America/Recife')::date = (now() at time zone 'America/Recife')::date", [id]);
+  return r.n;
+}
+async function reserve(p, product, r) {
+  const phone = String(r.phone || "").split(";")[0].trim(), key = phoneKey(r.whatsapp) || phoneKey(phone) || mailKey(r.email);
+  if (!key || await blocked(r.whatsapp, r.email)) return 0;
+  // Fora: quem pediu para não ser chamado, quem o dono já está atendendo e quem já foi indicado
+  const [busy] = await q("select 1 as x from vs_prospects where (stage = 'parar' or (product = $1 and contacts > 0)) and ((source = $2 and source_id = $3) or (whatsapp <> '' and whatsapp = $4)) limit 1", [product, r.source, String(r.source_id), r.whatsapp || ""]);
+  if (busy) return 0;
+  const refs = await q("select email, whatsapp, doc from pa_refs where product = $1 and status <> 'recusada'", [product]);
+  if (refs.some(o => phoneKey(o.whatsapp) === key || (o.email && o.email === key) || (r.source === "receita" && docKey(o.doc) === String(r.source_id)))) return 0;
+  const rows = await q(`insert into pa_leads (partner_id, product, name, niche, city, state, address, phone, whatsapp, email, website, source, source_id, contact_key)
+    values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14) on conflict do nothing returning id`,
+    [p.id, product, text(r.name, 160), r.niche, r.city, r.state, text(r.address, 300), phone, r.whatsapp || "", mailKey(r.email), text(r.website, 300), r.source, String(r.source_id), key]);
+  return rows.length;
+}
 const RULES = { rate: RATE, window: WINDOW_DAYS, hold: HOLD_DAYS };
 
 export default async function handler(req, res) {
@@ -259,12 +292,15 @@ export default async function handler(req, res) {
     /* ---------- parceiro logado ---------- */
     const p = await requirePartner(req, res); if (!p) return;
     if (req.method === "GET") {
-      const [refs, comm] = await Promise.all([
+      const [refs, comm, leads, today] = await Promise.all([
         q("select id, product, company, origin, status, reason, created_at from pa_refs where partner_id = $1 order by created_at desc limit 1000", [p.id]),
-        q("select id, ref_id, product, cents, currency, status, paid_at, settled_at from pa_commissions where partner_id = $1 order by paid_at desc limit 2000", [p.id])
+        q("select id, ref_id, product, cents, currency, status, paid_at, settled_at from pa_commissions where partner_id = $1 order by paid_at desc limit 2000", [p.id]),
+        q(`select id, product, name, niche, city, state, address, phone, whatsapp, email, website, status, contacts, last_contact, created_at from pa_leads
+          where partner_id = $1 and (status <> 'novo' or created_at > now() - $2 * interval '1 day') order by created_at desc, id limit 1000`, [p.id, LEAD.keepDays]),
+        calledToday(p.id)
       ]);
-      return res.json({ rules: RULES, products: Object.keys(PRODUCTS), refs, commissions: comm,
-        me: { code: p.code, name: p.name, email: p.email, whatsapp: p.whatsapp, pix_type: p.pix_type, pix_key: p.pix_key, pix_name: p.pix_name } });
+      return res.json({ leads, search: { ...LEAD, today, niches: NICHES }, rules: RULES, products: Object.keys(PRODUCTS), refs, commissions: comm,
+        me: { code: p.code, name: p.name, email: p.email, whatsapp: p.whatsapp, city: p.city, pix_type: p.pix_type, pix_key: p.pix_key, pix_name: p.pix_name } });
     }
     if (b.action === "indicar") {
       const { r, error } = readRef(b); if (error) return fail(res, 400, error);
@@ -272,6 +308,60 @@ export default async function handler(req, res) {
       if (!(await allow("pi:" + p.id, 40, 1440))) return fail(res, 429, "Você já fez 40 indicações hoje. Continue amanhã.");
       const no = await saveRef(p, r, "parceiro");
       return no ? fail(res, 409, no) : res.json({ ok: true });
+    }
+    if (b.action === "buscarClientes") {
+      const city = text(b.city, 80), state = text(b.state, 2).toUpperCase();
+      if (!NICHES[b.product]?.includes(b.niche)) return fail(res, 400, "Escolha o software e o tipo de cliente.");
+      if (city.length < 2 || !/^[A-Z]{2}$/.test(state)) return fail(res, 400, "Escreva a cidade e escolha o estado.");
+      await q("delete from pa_leads where status = 'novo' and created_at < now() - $1 * interval '1 day'", [LEAD.keepDays]); // não chamou: volta para a fila de todos
+      const [o] = await q("select count(*)::int as n from pa_leads where partner_id = $1 and status = 'novo'", [p.id]);
+      if (o.n >= LEAD.open) return fail(res, 409, `Você ainda tem ${o.n} empresas para chamar. Chame essas primeiro.`);
+      if (!(await allow("pb:" + p.id, LEAD.searches, 1440))) return fail(res, 429, `Você já fez ${LEAD.searches} buscas hoje. Continue amanhã.`);
+      if (!(await allow("pb:todos", 300, 1440))) return fail(res, 429, "A busca está muito usada hoje. Tente amanhã.");
+      const taken = await q("select source_id from pa_leads where product = $1 and source = 'receita' union select source_id from vs_prospects where product = $1 and source = 'receita'", [b.product]);
+      let found; try { found = await free(b.niche, city, state, 60, new Set(taken.map(x => x.source_id))); } catch (e) { return fail(res, 502, e.message); }
+      const max = Math.min(LEAD.perSearch, LEAD.open - o.n); let saved = 0;
+      for (const r of found) { if (saved >= max) break; saved += await reserve(p, b.product, r); }
+      return res.json({ found: found.length, saved });
+    }
+    if (b.action === "chamei") {
+      const [l] = await q("select status, contacts, whatsapp, email from pa_leads where id = $1 and partner_id = $2", [isId(b.id) ? b.id : null, p.id]);
+      if (!l) return fail(res, 404, "Esta empresa não está mais na sua lista.");
+      if (await blocked(l.whatsapp, l.email)) { // pediu a outra pessoa para não ser chamada
+        await q("update pa_leads set status = 'parar' where id = $1", [b.id]); return fail(res, 409, "Esta empresa pediu para não ser chamada.");
+      }
+      if (["naoquer", "parar"].includes(l.status)) return fail(res, 409, "Esta empresa não quer contato.");
+      if (["novo", "chamado"].includes(l.status)) {
+        if (l.contacts >= LEAD.messages) return fail(res, 409, `Esta empresa já recebeu ${LEAD.messages} mensagens sem responder.`);
+        if (!l.contacts && await calledToday(p.id) >= LEAD.daily) return fail(res, 429, `Você já chamou ${LEAD.daily} empresas novas hoje. Continue amanhã, para o WhatsApp não bloquear o seu número.`);
+      }
+      await q(`update pa_leads set contacts = contacts + 1, first_contact = coalesce(first_contact, now()), last_contact = now(), status = case when status = 'novo' then 'chamado' else status end where id = $1`, [b.id]);
+      return res.json({ ok: true });
+    }
+    if (b.action === "naoChamei") {
+      await q(`update pa_leads set contacts = greatest(contacts - 1, 0), first_contact = case when contacts <= 1 then null else first_contact end,
+        status = case when contacts <= 1 and status = 'chamado' then 'novo' else status end where id = $1 and partner_id = $2 and last_contact > now() - interval '1 hour'`, [isId(b.id) ? b.id : null, p.id]);
+      return res.json({ ok: true });
+    }
+    if (b.action === "resposta") {
+      if (!["respondeu", "naoquer", "parar", "errado"].includes(b.status)) return fail(res, 400, "Resposta inválida.");
+      const [l] = await q("update pa_leads set status = $3 where id = $1 and partner_id = $2 and status <> 'indicado' returning *", [isId(b.id) ? b.id : null, p.id, b.status]);
+      if (!l) return fail(res, 404, "Esta empresa não está mais na sua lista.");
+      // Pediu para não ser chamada: vale para todos os parceiros e para o painel da Veiga
+      if (b.status === "parar") await q(`insert into vs_prospects (product, name, city, state, phone, whatsapp, email, source, source_id, stage) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, 'parar')
+        on conflict (product, source, source_id) do update set stage = 'parar', next_action = null`, [l.product, l.name, l.city, l.state, l.phone, l.whatsapp, l.email, l.source, l.source_id]);
+      return res.json({ ok: true });
+    }
+    if (b.action === "leadIndicar") { // demonstrou interesse: vira indicação, com CNPJ quando veio da Receita
+      const [l] = await q("select * from pa_leads where id = $1 and partner_id = $2 and contacts > 0 and status in ('chamado', 'respondeu')", [isId(b.id) ? b.id : null, p.id]);
+      if (!l) return fail(res, 404, "Chame a empresa antes de indicar.");
+      if (b.consent !== true) return fail(res, 400, "Confirme que a empresa demonstrou interesse.");
+      const { r, error } = readRef({ product: l.product, company: l.name, whatsapp: l.whatsapp || l.phone, email: l.email, doc: l.source === "receita" ? l.source_id : "", note: "Veio da busca de clientes." });
+      if (error) return fail(res, 400, error);
+      const no = await saveRef(p, r, "busca");
+      if (no && !/^Você já indicou/.test(no)) return fail(res, 409, no);
+      await q("update pa_leads set status = 'indicado' where id = $1", [l.id]);
+      return res.json({ ok: true });
     }
     if (b.action === "pix") {
       const x = readPix(b); if (x.error) return fail(res, 400, x.error);
@@ -297,13 +387,14 @@ export default async function handler(req, res) {
 
 async function owner(req, res, b) {
   if (req.method === "GET") {
-    const [partners, refs, comm, scans] = await Promise.all([
+    const [partners, refs, comm, scans, work] = await Promise.all([
       q("select id, code, name, email, whatsapp, city, pix_type, pix_key, pix_name, pix_changed, active, created_at from pa_partners order by created_at desc"),
       q("select * from pa_refs order by created_at desc limit 5000"),
       q("select * from pa_commissions order by paid_at desc limit 5000"),
-      q("select product, at, ok, error from pa_scans order by product")
+      q("select product, at, ok, error from pa_scans order by product"),
+      q("select partner_id, count(*) filter (where contacts > 0)::int as called, count(*) filter (where status in ('respondeu', 'indicado'))::int as answered, max(last_contact) as last from pa_leads group by partner_id")
     ]);
-    return res.json({ rules: RULES, products: Object.keys(PRODUCTS), partners, refs, commissions: comm, scans });
+    return res.json({ rules: RULES, products: Object.keys(PRODUCTS), partners, refs, commissions: comm, scans, work });
   }
   if (b.action === "varrer") { await scan(0); return res.json({ ok: true }); }
   if (b.action === "pagas" || b.action === "desfazer") {

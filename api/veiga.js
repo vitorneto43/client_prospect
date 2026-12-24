@@ -264,7 +264,7 @@ export function isOwner(req) {
 }
 
 const TODAY = "select count(*)::int as total from vs_prospects where (first_contact at time zone 'America/Recife')::date = (now() at time zone 'America/Recife')::date";
-async function blocked(wa, em) {
+export async function blocked(wa, em) {
   const [r] = await q("select 1 as x from vs_prospects where stage = 'parar' and ((whatsapp <> '' and whatsapp = $1) or (email <> '' and email = $2)) limit 1", [wa || "", em || ""]);
   return !!r;
 }
