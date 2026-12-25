@@ -117,12 +117,12 @@ export async function addUsage(userId, n) {
 }
 
 /* ---------- e-mail grátis (Brevo: 300 e-mails/dia no plano gratuito) ---------- */
-export async function sendMail(to, subject, html) {
+export async function sendMail(to, subject, html, sender = "Client Prospect") {
   const key = process.env.BREVO_API_KEY, from = process.env.MAIL_FROM;
   if (!key || !from) throw new Error("Envio de e-mail não configurado (BREVO_API_KEY e MAIL_FROM).");
   const r = await fetch("https://api.brevo.com/v3/smtp/email", {
     method: "POST", headers: { "api-key": key, "content-type": "application/json", accept: "application/json" },
-    body: JSON.stringify({ sender: { email: from, name: "Client Prospect" }, to: [{ email: to }], subject, htmlContent: html })
+    body: JSON.stringify({ sender: { email: from, name: sender }, to: [{ email: to }], subject, htmlContent: html })
   });
   if (!r.ok) throw new Error("Falha ao enviar e-mail (" + r.status + ").");
 }
