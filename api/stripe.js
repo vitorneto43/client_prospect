@@ -13,6 +13,7 @@ export default async function handler(req, res) {
   const ev = JSON.parse(raw);
   const o = ev.data?.object || {};
   try {
+    if (await doAnt(ev.type, o)) return res.json({ received: true });
     if (ev.type === "checkout.session.completed" && o.client_reference_id) {
       const plan = planOf(o);
       if (plan) await q("update users set plan = $2, plan_until = now() + interval '35 days', stripe_customer = coalesce($3, stripe_customer) where id = $1",
@@ -28,6 +29,24 @@ export default async function handler(req, res) {
     }
     res.json({ received: true });
   } catch (e) { res.status(500).send(e.message); }
+}
+
+// Assinaturas do ANT: o link de pagamento leva client_reference_id = ant_<conta>. Devolve true quando o aviso é do ANT.
+async function doAnt(type, o) {
+  const id = String(o.client_reference_id || "").match(/^ant_([0-9a-f-]{36})$/)?.[1];
+  if (type === "checkout.session.completed") {
+    if (!id) return false;
+    const plan = { ant_pro: "pro", ant_enterprise: "enterprise" }[o.metadata?.plan] || (o.currency === "brl" ? { 6000: "pro", 40000: "enterprise" }[o.amount_total] : null);
+    if (!plan || o.payment_status !== "paid") { console.error("ant pagamento sem plano", o.id, o.amount_total, o.payment_status); return true; }
+    await q("update ant_users set plan = $2, plan_until = now() + interval '35 days', stripe_customer = $3, stripe_sub = $4, dono = null where id = $1", [id, plan, o.customer || null, o.subscription || null]);
+    return true;
+  }
+  const sub = type === "invoice.paid" ? o.subscription || o.parent?.subscription_details?.subscription : type === "customer.subscription.deleted" ? o.id : null;
+  if (!sub) return false;
+  try {
+    const r = await q(type === "invoice.paid" ? "update ant_users set plan_until = now() + interval '35 days' where stripe_sub = $1 returning id" : "update ant_users set plan = 'teste', plan_until = null, stripe_sub = null where stripe_sub = $1 returning id", [String(sub.id || sub)]);
+    return r.length > 0;
+  } catch (e) { if (/ant_users|stripe_sub/.test(e.message)) return false; throw e; } // o ANT ainda não criou a tabela
 }
 
 // Guarda o pagamento uma vez só: a fatura é a mesma nos dois avisos do Stripe

@@ -15,7 +15,7 @@
     "api/veiga.js": { "maxDuration": 60 },
     "api/parceria.js": { "maxDuration": 60 }
   },
-  "crons": [{ "path": "/api/parceria", "schedule": "0 11 * * *" }],
+  "crons": [{ "path": "/api/parceria", "schedule": "0 11 * * *" }, { "path": "/api/ant", "schedule": "0 10 * * *" }],
   "headers": [
     { "source": "/assets/(.*)", "headers": [{ "key": "Cache-Control", "value": "public, max-age=300, must-revalidate" }] },
     { "source": "/(.*)", "headers": [{ "key": "X-Content-Type-Options", "value": "nosniff" }, { "key": "Referrer-Policy", "value": "strict-origin-when-cross-origin" }] }

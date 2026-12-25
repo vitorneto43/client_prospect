@@ -46,7 +46,7 @@ export const SEMPRE = {
       const soma = itens.reduce((s, i) => s + cent(i.total), 0), desconto = Math.max(0, cent(a.desconto || 0));
       if (desconto > soma) return { erro: "O desconto é maior que o total." };
       const v = Math.trunc(Number(a.validade_dias) || 0);
-      const o = { empresa: cut(a.empresa, 100), cliente: cut(a.cliente, 120), titulo: cut(a.titulo, 120), itens, subtotal: soma / 100, desconto: desconto / 100, total: (soma - desconto) / 100, data: hoje(), validade: v > 0 && v <= 365 ? hoje(v) : "", pagamento: cut(a.pagamento, 200), prazo: cut(a.prazo, 200), observacoes: cut(a.observacoes, 600) };
+      const o = { empresa: cut(a.empresa || ctx.marca?.nome, 100), cliente: cut(a.cliente, 120), titulo: cut(a.titulo, 120), itens, subtotal: soma / 100, desconto: desconto / 100, total: (soma - desconto) / 100, data: hoje(), validade: v > 0 && v <= 365 ? hoje(v) : "", pagamento: cut(a.pagamento, 200), prazo: cut(a.prazo, 200), observacoes: cut(a.observacoes, 600) };
       ctx.mostrar({ tipo: "orcamento", orcamento: o });
       return { pronto: true, total: brl(o.total), aviso: "O orçamento apareceu na tela, com botão para salvar em PDF. Diga só o total e não repita os itens." };
     },

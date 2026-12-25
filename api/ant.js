@@ -5,6 +5,8 @@
 //   ANT_API_KEY    chave do provedor do modelo (OpenRouter). Sem ela, o ANT avisa que ainda não acordou.
 //   ANT_MODEL      opcional, padrão qwen/qwen4-35b-a3b
 //   ANT_IMAGE_MODEL opcional, padrão meta/muse-image-2 (US$ 0,01 por imagem em 24/12/2026)
+//   ANT_LINK_PRO, ANT_LINK_ENTERPRISE  links de pagamento da Stripe (mesma conta do Client Prospect, por causa do webhook)
+//   ANT_PORTAL     link do portal do cliente da Stripe, para trocar cartão e cancelar
 //   ANT_BASE_URL   opcional, padrão https://openrouter.ai/api/v1
 //   ANT_URL        endereço da página do ANT, usado no e-mail de nova senha e na lista de páginas autorizadas
 import crypto from "node:crypto";
@@ -12,6 +14,7 @@ import { q, body, fail, hashPassword, sendMail, checkPassword, signToken, verify
 import { allow, visitor, schema } from "./veiga.js";
 import { analyze } from "./topo.js";
 import { cut, tool, str, SEMPRE, PROSPECT, FX, fxEntrar } from "./_trabalho.js";
+import { enterprise, resumos } from "./_enterprise.js";
 import { IMAGEM, PLANILHA, AINULON_FUNDO, CONDOMINIO, rcEntrar, lerTabelas, resumoTabela } from "./_poderes.js";
 import { IMOVEIS, FX_REL, PROSPECT_REL, LIVRE, stsEntrar } from "./_relatorio.js";
 
@@ -20,6 +23,8 @@ const ORIGINS = ["https://www.veigasoftwares.com.br", "https://veigasoftwares.co
 const ALL_DAY = 1500;                 // mensagens por dia, somando todo mundo: protege o seu saldo no provedor
 // Mensagens de cada plano. O teste conta uma vez só; Pro e Enterprise contam por mês.
 const PLANOS = { teste: { nome: "Teste", limite: 30, imagens: 3 }, pro: { nome: "Pro", limite: 1500, imagens: 100, preco: 60 }, enterprise: { nome: "Enterprise", limite: 10000, imagens: 1000, preco: 400 } };
+// Endereços públicos de pagamento. As variáveis da Vercel, se existirem, valem mais.
+const LINKS = () => ({ pro: process.env.ANT_LINK_PRO || "", enterprise: process.env.ANT_LINK_ENTERPRISE || "", portal: process.env.ANT_PORTAL || "" });
 const ROUNDS = 5;                     // quantas vezes ele pode usar conectores numa mesma resposta
 
 /* ---------- conectores: nenhum vem ligado, cada pessoa adiciona os que quiser ---------- */
@@ -62,7 +67,7 @@ const CASA = `Softwares da Veiga Softwares que já dá para usar:
 - Topo da Busca (www.veigasoftwares.com.br/topo-da-busca/): nota do site e o que corrigir. Grátis.
 - We Love PDF (www.pdfwelove.com/pt): converte, junta e divide PDF. Grátis.
 - Empreenda!: jogo de gestão, na página veiganeto48.itch.io.
-Você mesmo, o ANT: o teste tem 30 mensagens e 3 imagens, sem cartão. O Pro vai custar R$ 60 por mês e o Enterprise, R$ 400 por mês. Os dois ainda não estão à venda.
+Você mesmo, o ANT: o teste tem 30 mensagens e 3 imagens, sem cartão. O Pro custa R$ 60 por mês e o Enterprise, R$ 400 por mês. O Enterprise tem também equipe de até 10 pessoas, a marca da empresa nos relatórios e um resumo por e-mail toda manhã. Para assinar, a pessoa toca em Conta.
 Em teste ou a caminho, ainda sem data: óculos Aeda (óculos inteligente por voz para quem tem dificuldade de visão), Doom (mobilidade), Lixo na Hora (avisa quando o caminhão de lixo chega), Photo to Talk (lê em voz alta o texto de uma foto), ATS Inteligente (currículo para cada vaga).
 Também cria software sob medida: a pessoa monta e vê o preço em www.veigasoftwares.com.br/monte-seu-software/. Parceria: quem indica ganha 25% de cada mensalidade paga pelo cliente, regras em www.veigasoftwares.com.br/parceiros/.`;
 export function persona({ connectors, memory, place, name, feitos = [] }) {
@@ -114,7 +119,10 @@ export default async function handler(req, res) {
   res.setHeader("Access-Control-Allow-Headers", "content-type");
   if (req.method === "OPTIONS") return res.status(204).end();
   const key = process.env.ANT_API_KEY;
-  if (req.method === "GET") return res.status(200).json({ acordado: !!key, conectores: Object.entries(CONNECTORS).map(([id, c]) => ({ id, nome: c.nome, resumo: c.resumo, entrar: c.entrar })), chegando: CHEGANDO });
+  if (req.method === "GET" && /^vercel-cron\//.test(String(req.headers["user-agent"] || ""))) {
+    try { await tabela(); return res.status(200).json({ enviados: await resumos({ home: HOME, plano, comDono }) }); } catch (e) { console.error("ant cron", e.message); return fail(res, 503, "Falhou."); }
+  }
+  if (req.method === "GET") return res.status(200).json({ links: LINKS(), acordado: !!key, conectores: Object.entries(CONNECTORS).map(([id, c]) => ({ id, nome: c.nome, resumo: c.resumo, entrar: c.entrar })), chegando: CHEGANDO });
   if (req.method !== "POST") return fail(res, 405, "Use POST.");
   if (o && !ORIGINS.includes(o)) return fail(res, 403, "Página não autorizada.");
   let b; try { b = body(req); } catch { return fail(res, 400, "Pedido inválido."); }
@@ -123,9 +131,12 @@ export default async function handler(req, res) {
   if (!eu) return res.status(401).json({ error: "Entre na sua conta para falar com o ANT.", entrar: true });
   if (b.action === "apagar") {
     if (!(await allow("ant-login:" + eu.email, 10, 60)) || !checkPassword(String(b.password || ""), eu.pass_hash)) return fail(res, 403, "Senha incorreta.");
+    if (plano({ ...eu, base: null }) !== "teste") return fail(res, 409, "Você tem uma assinatura ativa. Cancele antes, para não continuar sendo cobrado.");
+    await q("update ant_users set dono = null, resumo = null where dono = $1", [eu.id]);
     await q("delete from ant_users where id = $1", [eu.id]); return res.status(200).json({ ok: true });
   }
   if (b.action === "eu") return res.status(200).json({ eu: publico(eu) });
+  if (await enterprise(b, eu, res, { home: HOME, publico, plano })) return;
   if (b.action === "entrar") return entrar(b, req, res);
   if (b.action === "fazer") return fazer(b, eu, req, res);
   const messages = (Array.isArray(b.messages) ? b.messages : []).slice(-24).filter((m) => m && ["user", "assistant"].includes(m.role) && typeof m.content === "string" && m.content.trim()).map((m) => ({ role: m.role, content: m.content.slice(0, 6000) }));
@@ -135,8 +146,8 @@ export default async function handler(req, res) {
   try {
     const p = plano(eu);
     if (!(await allow("ant-min:" + eu.id, 12, 1))) return fail(res, 429, "Calma, estou carregando as outras. Espere um minuto.");
-    if (!(await gastar(eu))) return fail(res, 402, p === "teste" ? `As suas ${PLANOS.teste.limite} mensagens de teste acabaram. Os planos Pro e Enterprise estão chegando.` : `Você usou as ${PLANOS[p].limite} mensagens do plano ${PLANOS[p].nome} neste mês.`);
-    if (!(await allow("ant:todos", ALL_DAY, 1440))) return fail(res, 429, "O ANT conversou com muita gente hoje e precisa descansar. Volte amanhã.");
+    if (!(await gastar(eu))) return fail(res, 402, p === "teste" ? `As suas ${PLANOS.teste.limite} mensagens de teste acabaram. Para continuar, toque em Conta e escolha um plano.` : `Você usou as ${PLANOS[p].limite} mensagens do plano ${PLANOS[p].nome} neste mês.`);
+    if (p === "teste" && !(await allow("ant:todos", ALL_DAY, 1440))) return fail(res, 429, "O ANT conversou com muita gente hoje e precisa descansar. Volte amanhã.");
   } catch { return fail(res, 503, "O ANT não conseguiu começar agora. Tente de novo em um minuto."); }
 
   // Só entram os conectores que a pessoa adicionou e, se precisar de conta, com o login dela
@@ -159,8 +170,9 @@ export default async function handler(req, res) {
   const send = (d) => res.write(`data: ${JSON.stringify(d)}\n\n`);
   const cartao = (c) => send({ cartao: { id: crypto.randomUUID(), ...c } });
   Object.assign(ctx, {
+    marca: publico(eu).marca,
     dito,
-    gastarImagem: () => gastarImagem(eu), devolverImagem: () => q("update ant_users set img_used = greatest(img_used - 1, 0) where id = $1", [eu.id]).then(() => { eu.img_used = Math.max(0, eu.img_used - 1); }).catch(() => {}),
+    gastarImagem: () => gastarImagem(eu), devolverImagem: () => q("update ant_users set img_used = greatest(img_used - 1, 0) where id = $1", [(eu.base || eu).id]).then(() => { const x = eu.base || eu; x.img_used = Math.max(0, x.img_used - 1); }).catch(() => {}),
     semImagem: `As ${PLANOS[plano(eu)].imagens} imagens do plano ${PLANOS[plano(eu)].nome} já foram usadas${plano(eu) === "teste" ? "" : " neste mês"}. Diga isso à pessoa.`,
     mostrar: cartao,
     bilhete: (acao, dados) => bilhete(eu, acao, dados),
@@ -242,31 +254,36 @@ const tabela = () => (pronto ??= (async () => {
     id uuid primary key default gen_random_uuid(), name text not null, email text unique not null, pass_hash text not null,
     plan text not null default 'teste', plan_until timestamptz, stripe_customer text, used integer not null default 0, month text not null default '',
     reset_hash text, reset_expires timestamptz, created_at timestamptz not null default now())`);
-  await q("alter table ant_users add column if not exists img_used integer not null default 0, add column if not exists img_month text not null default ''");
+  await q("alter table ant_users add column if not exists img_used integer not null default 0, add column if not exists img_month text not null default '', add column if not exists stripe_sub text, add column if not exists dono uuid, add column if not exists marca jsonb, add column if not exists resumo text, add column if not exists resumo_dia date");
 })().catch((e) => { pronto = null; throw e; }));
-const plano = (u) => (u.plan !== "teste" && u.plan_until && new Date(u.plan_until) < new Date()) || !Object.hasOwn(PLANOS, u.plan) ? "teste" : u.plan;
+// Quem está numa equipe usa o plano e a contagem de quem assina
+const comDono = async (u) => { if (u?.dono) { const [d] = await q("select * from ant_users where id = $1", [u.dono]); if (d && plano(d) === "enterprise") u.base = d; } return u; };
+const plano = (v) => { const u = v.base || v; return meu(u); };
+const meu = (u) => (u.plan !== "teste" && u.plan_until && new Date(u.plan_until) < new Date()) || !Object.hasOwn(PLANOS, u.plan) ? "teste" : u.plan;
 // No teste, "mes" nunca muda: a contagem não recomeça
 const mes = (u) => (plano(u) === "teste" ? "teste" : new Date().toISOString().slice(0, 7));
-const publico = (u) => { const p = plano(u), used = u.month === mes(u) ? Number(u.used) : 0; return { id: u.id, nome: u.name, email: u.email, plano: PLANOS[p].nome, usadas: used, limite: PLANOS[p].limite, mensal: p !== "teste", imagens: u.img_month === mes(u) ? Number(u.img_used) : 0, limite_imagens: PLANOS[p].imagens }; };
+const publico = (eu) => { const u = eu.base || eu, p = plano(eu), ent = p === "enterprise", used = u.month === mes(u) ? Number(u.used) : 0; return { id: eu.id, nome: eu.name, email: eu.email, plano: PLANOS[p].nome, usadas: used, limite: PLANOS[p].limite, mensal: p !== "teste", imagens: u.img_month === mes(u) ? Number(u.img_used) : 0, limite_imagens: PLANOS[p].imagens, equipe: eu.base ? u.name : "", assina: meu(eu) !== "teste", marca: ent ? u.marca || null : null, resumo: ent && !!eu.resumo }; };
 async function quem(token) {
   let sub = null; try { sub = verifyToken(token); } catch {}
   if (!String(sub || "").startsWith("ant:")) return null;
-  await tabela(); return (await q("select * from ant_users where id = $1", [sub.slice(4)]))[0] || null;
+  await tabela(); return comDono((await q("select * from ant_users where id = $1", [sub.slice(4)]))[0] || null);
 }
 // Conta a mensagem e só libera se ainda couber no plano, mesmo com duas chegando juntas
-async function gastar(u) {
+async function gastar(eu) {
+  const u = eu.base || eu;
   const [r] = await q(`update ant_users set used = case when month = $2 then used + 1 else 1 end, month = $2
     where id = $1 and (month <> $2 or used < $3) returning used, month`, [u.id, mes(u), PLANOS[plano(u)].limite]);
   if (r) Object.assign(u, r); return !!r;
 }
-async function gastarImagem(u) {
+async function gastarImagem(eu) {
+  const u = eu.base || eu;
   const [r] = await q(`update ant_users set img_used = case when img_month = $2 then img_used + 1 else 1 end, img_month = $2
     where id = $1 and (img_month <> $2 or img_used < $3) returning img_used, img_month`, [u.id, mes(u), PLANOS[plano(u)].imagens]);
   if (r) Object.assign(u, r); return !!r;
 }
 async function conta(b, req, res) {
   const email = cut(b.email, 160).toLowerCase(), senha = String(b.password || ""), sha = (t) => crypto.createHash("sha256").update(t).digest("hex");
-  const abrir = (u) => res.status(200).json({ token: signToken("ant:" + u.id), eu: publico(u) });
+  const abrir = async (u) => res.status(200).json({ token: signToken("ant:" + u.id), eu: publico(await comDono(u)) });
   try {
     await tabela();
     if (b.action === "criar") {
