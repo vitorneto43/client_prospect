@@ -11,7 +11,7 @@ import { readSite } from "./enrich.js";
 //   PAINEL_SENHA    senha do painel (mínimo 10 caracteres). Sem ela, o painel fica fechado.
 const ORIGINS = ["https://www.veigasoftwares.com.br", "https://veigasoftwares.com.br"];
 const OWNER = "painel-veiga";
-const PRODUCTS = ["ANT", "Traço Vivo", "Topo da Busca", "Doom", "Search to Sold", "Photo to Talk", "Lixo na Hora", "Real Condominimo", "Óculos Guia", "Client Prospect", "Foto em 3D",
+const PRODUCTS = ["Aiba", "ANT", "Traço Vivo", "Topo da Busca", "Doom", "Search to Sold", "Photo to Talk", "Lixo na Hora", "Real Condominimo", "Óculos Guia", "Client Prospect", "Foto em 3D",
   "PV Ambiental", "Ainulon", "ATS Inteligente", "Vision Market", "We Love PDF", "FX", "Empreenda!", "Software sob medida"];
 const STAGES = ["novo", "conversando", "vendido", "perdido"];
 const EVENTS = ["abriu", "interesse", "link"];
