@@ -35,7 +35,9 @@ export const SEMPRE = {
         itens: { type: "array", items: { type: "object", properties: { descricao: str("O item ou serviço"), quantidade: num("Quantidade"), unidade: str("un, m², m, hora"), preco: num("Preço de cada unidade em reais, dito pela pessoa") }, required: ["descricao", "quantidade", "preco"] } },
         desconto: num("Desconto em reais, se houver"), validade_dias: { type: "integer", description: "Só se a pessoa disse" }, pagamento: str("Condição de pagamento, se a pessoa disse"), prazo: str("Prazo de entrega, se a pessoa disse"), observacoes: str("Observações") }, ["cliente", "itens"]),
     tool("whatsapp_preparar", "Deixa uma mensagem pronta para a pessoa abrir no WhatsApp e enviar ela mesma. Use uma vez para cada destinatário, com texto próprio para ele. O número sai sozinho dos clientes salvos nos conectores.",
-      { para: str("Nome da empresa ou do cliente"), texto: str("A mensagem completa, curta e educada"), numero: str("Só se a própria pessoa escreveu o número na conversa") }, ["para", "texto"])
+      { para: str("Nome da empresa ou do cliente"), texto: str("A mensagem completa, curta e educada"), numero: str("Só se a própria pessoa escreveu o número na conversa") }, ["para", "texto"]),
+    tool("email_preparar", "Deixa um e-mail pronto, com assunto e texto, para a pessoa abrir no e-mail dela e enviar ela mesma. O endereço sai sozinho dos clientes salvos nos conectores.",
+      { para: str("Nome da empresa ou do cliente"), assunto: str("Assunto curto"), texto: str("O e-mail completo"), endereco: str("Só se a própria pessoa escreveu o e-mail na conversa") }, ["assunto", "texto"])
   ],
   run: {
     async orcamento_criar(a, ctx) {
@@ -49,6 +51,18 @@ export const SEMPRE = {
       const o = { empresa: cut(a.empresa || ctx.marca?.nome, 100), cliente: cut(a.cliente, 120), titulo: cut(a.titulo, 120), itens, subtotal: soma / 100, desconto: desconto / 100, total: (soma - desconto) / 100, data: hoje(), validade: v > 0 && v <= 365 ? hoje(v) : "", pagamento: cut(a.pagamento, 200), prazo: cut(a.prazo, 200), observacoes: cut(a.observacoes, 600) };
       ctx.mostrar({ tipo: "orcamento", orcamento: o });
       return { pronto: true, total: brl(o.total), aviso: "O orçamento apareceu na tela, com botão para salvar em PDF. Diga só o total e não repita os itens." };
+    },
+    async email_preparar({ para, assunto, texto, endereco }, ctx) {
+      const t = String(texto || "").trim().slice(0, 6000), a = cut(assunto, 160); if (!t || !a) return { erro: "Falta o assunto ou o texto." };
+      let nome = cut(para, 120), e = cut(endereco, 160).toLowerCase();
+      // endereço só vale se a pessoa escreveu ou se está salvo: o modelo não pode inventar
+      if (e) { if (!/^[^@\s?&]+@[^@\s?&]+\.[^@\s?&]+$/.test(e) || !ctx.dito.toLowerCase().includes(e)) return { erro: "Esse e-mail não foi escrito pela pessoa. Peça o endereço a ela." }; }
+      else if (nome && (ctx.user || ctx.fx)) {
+        const g = []; if (ctx.user) g.push(...await q("select name, email from leads where user_id = $1", [ctx.user.id])); if (ctx.fx) g.push(...(await fx(ctx, "/clients")).map((x) => ({ name: x.name, email: x.email })));
+        try { const c = achar(g, nome, ["name"], (x) => x.name, "o cliente"); nome = c.name; e = /^[^@\s?&]+@[^@\s?&]+$/.test(c.email || "") ? c.email : ""; } catch (x) { if (/mais de um/.test(x.message)) throw x; }
+      }
+      ctx.mostrar({ tipo: "email", nome, email: e, titulo: a, texto: t });
+      return { pronto: true, aviso: `O e-mail apareceu num cartão com o botão para abrir no e-mail da pessoa.${e ? "" : " Não há endereço salvo: ela preenche ao abrir."} Quem envia é ela. Não repita o texto.` };
     },
     async whatsapp_preparar({ para, texto, numero }, ctx) {
       const t = String(texto || "").trim().slice(0, 1500); if (!t) return { erro: "Falta o texto." };
