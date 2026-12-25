@@ -18,24 +18,29 @@ export default async function handler(req, res) {
   if (req.method === "OPTIONS") return res.status(204).end();
   if (req.method !== "POST") return fail(res, 405, "Use POST.");
   try {
-    const b = body(req), biz = clean(b.negocio, 50), typed = clean(b.cidade, 50), site = clean(b.site, 200);
-    if (biz.length < 3) return fail(res, 400, "Escreva o tipo de negócio, por exemplo: dentista.");
-    const services = clean(b.servicos, 200).split(/[,;]/).map((x) => x.trim()).filter((x) => x.length >= 3).slice(0, 5);
-    const site0 = parseSite(site), brandName = isBrand(biz, site0?.hostname, typed), terms = termsOf(biz, services, brandName);
-    if (!terms.length) return fail(res, 400, `“${biz}” é o nome da empresa. Em “O que a empresa faz”, escreva o tipo de negócio, como “dentista” ou “sistema para condomínio”.`);
-    if (!services.length && VAGUE.test(norm(biz))) return fail(res, 400, `“${biz}” é amplo demais. Diga o que você vende, como “loja de roupas”, ou preencha os serviços.`);
-    let url = null;
-    if (site) { url = parseSite(site); if (!url) return fail(res, 400, "Esse endereço de site não parece certo. Exemplo: www.suaempresa.com.br"); }
-    if (!(await allowed(req))) return fail(res, 429, "Limite de análises de hoje atingido. Tente de novo amanhã.");
-    const city = typed ? await cityName(typed) : "";
-    const [found, data] = await Promise.all([searches(terms, city), url ? readSite(url, terms) : null]);
-    if (!found.length) return fail(res, 422, `Não achei pesquisas para “${biz}”. Tente um nome mais simples, como “dentista” ou “oficina mecânica”.`);
-    res.status(200).json(report({ biz, city, found, site: data, terms }));
+    res.status(200).json(await analyze(body(req), req));
   } catch (e) {
     fail(res, e.status || 500, e.status ? e.message : "Não consegui terminar a análise. Tente de novo em um minuto.");
   }
 }
 const oops = (status, message) => Object.assign(new Error(message), { status });
+
+/** A análise completa. Também é usada pelo ANT (api/ant.js). */
+export async function analyze(b, req) {
+  const biz = clean(b.negocio, 50), typed = clean(b.cidade, 50), site = clean(b.site, 200);
+  if (biz.length < 3) throw oops(400, "Escreva o tipo de negócio, por exemplo: dentista.");
+  const services = clean(b.servicos, 200).split(/[,;]/).map((x) => x.trim()).filter((x) => x.length >= 3).slice(0, 5);
+  const site0 = parseSite(site), brandName = isBrand(biz, site0?.hostname, typed), terms = termsOf(biz, services, brandName);
+  if (!terms.length) throw oops(400, `“${biz}” é o nome da empresa. Em “O que a empresa faz”, escreva o tipo de negócio, como “dentista” ou “sistema para condomínio”.`);
+  if (!services.length && VAGUE.test(norm(biz))) throw oops(400, `“${biz}” é amplo demais. Diga o que você vende, como “loja de roupas”, ou preencha os serviços.`);
+  let url = null;
+  if (site) { url = parseSite(site); if (!url) throw oops(400, "Esse endereço de site não parece certo. Exemplo: www.suaempresa.com.br"); }
+  if (!(await allowed(req))) throw oops(429, "Limite de análises de hoje atingido. Tente de novo amanhã.");
+  const city = typed ? await cityName(typed) : "";
+  const [found, data] = await Promise.all([searches(terms, city), url ? readSite(url, terms) : null]);
+  if (!found.length) throw oops(422, `Não achei pesquisas para “${biz}”. Tente um nome mais simples, como “dentista” ou “oficina mecânica”.`);
+  return report({ biz, city, found, site: data, terms });
+}
 
 /* ---------- limite por dia (guarda só um código do IP, que muda todo dia) ---------- */
 let ready;
