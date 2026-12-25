@@ -13,7 +13,8 @@
     "api/topo.js": { "maxDuration": 40 },
     "api/ant.js": { "maxDuration": 60 },
     "api/veiga.js": { "maxDuration": 60 },
-    "api/parceria.js": { "maxDuration": 60 }
+    "api/parceria.js": { "maxDuration": 60 },
+    "api/traco.js": { "maxDuration": 30 }
   },
   "crons": [{ "path": "/api/parceria", "schedule": "0 11 * * *" }, { "path": "/api/ant", "schedule": "0 10 * * *" }],
   "headers": [
