@@ -1,9 +1,10 @@
 import crypto from "node:crypto";
 import { q } from "./_lib.js";
+import { pagamento as doTraco } from "./_traco.js";
 
 // Webhook do Stripe: ativa, renova e cancela os planos automaticamente.
 // No Stripe: Developers → Webhooks → endpoint https://SEU-SITE/api/stripe com os eventos
-// checkout.session.completed, invoice.paid, customer.subscription.deleted e charge.refunded.
+// checkout.session.completed, checkout.session.async_payment_succeeded, invoice.paid, customer.subscription.deleted e charge.refunded.
 export default async function handler(req, res) {
   if (req.method !== "POST") return res.status(405).end();
   const secret = process.env.STRIPE_WEBHOOK_SECRET;
@@ -13,6 +14,7 @@ export default async function handler(req, res) {
   const ev = JSON.parse(raw);
   const o = ev.data?.object || {};
   try {
+    if (await doTraco(ev.type, o)) return res.json({ received: true });
     if (await doAnt(ev.type, o)) return res.json({ received: true });
     if (ev.type === "checkout.session.completed" && o.client_reference_id) {
       const plan = planOf(o);

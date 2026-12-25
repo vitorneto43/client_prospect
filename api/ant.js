@@ -15,6 +15,7 @@ import { q, body, fail, hashPassword, sendMail, checkPassword, signToken, verify
 import { allow, visitor, schema } from "./veiga.js";
 import { analyze } from "./topo.js";
 import { cut, tool, str, SEMPRE, PROSPECT, FX, fxEntrar } from "./_trabalho.js";
+import { assinaturaAtiva, apagarConta } from "./_traco.js";
 import { enterprise, resumos } from "./_enterprise.js";
 import { IMAGEM, PLANILHA, AINULON_FUNDO, CONDOMINIO, rcEntrar, lerTabelas, resumoTabela } from "./_poderes.js";
 import { IMOVEIS, FX_REL, PROSPECT_REL, LIVRE, stsEntrar } from "./_relatorio.js";
@@ -140,6 +141,8 @@ export default async function handler(req, res) {
   if (b.action === "apagar") {
     if (!(await allow("ant-login:" + eu.email, 10, 60)) || !checkPassword(String(b.password || ""), eu.pass_hash)) return fail(res, 403, "Senha incorreta.");
     if (eu.stripe_sub && plano({ ...eu, base: null }) !== "teste") return fail(res, 409, "Você tem uma assinatura ativa. Cancele antes, para não continuar sendo cobrado.");
+    if (await assinaturaAtiva(eu.id)) return fail(res, 409, "Esta conta tem uma assinatura do Traço Vivo. Cancele antes, para não continuar sendo cobrado.");
+    await apagarConta(eu.id);
     await q("update ant_users set dono = null, resumo = null where dono = $1", [eu.id]);
     await q("delete from ant_users where id = $1", [eu.id]); return res.status(200).json({ ok: true });
   }

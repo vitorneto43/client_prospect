@@ -1,36 +1,33 @@
-// Traço Vivo: vídeo com IA a partir de um desenho. Por enquanto é só o teste do dono, com trava de gasto.
+// Traço Vivo: vídeo com IA a partir de um desenho. Clientes em _traco.js; aqui também fica o teste do dono, com trava de gasto.
 //
 // Variáveis na Vercel:
 //   RUNWAYML_API_SECRET   chave da Runway (dev.runwayml.com). Sem ela, nada é gerado nem cobrado.
 import { q, body, fail } from "./_lib.js";
 import { isOwner } from "./veiga.js";
+import { cliente, vitrine, runway, REGRA } from "./_traco.js";
 
 const ORIGINS = ["https://www.veigasoftwares.com.br", "https://veigasoftwares.com.br"];
 const TESTES = 3;            // máximo de vídeos do teste: 11 créditos cada (5 s em 480p + imagem inicial)
 const MODELO = { model: "grok_imagine_1_5_lite", duration: 5, ratio: "auto_480p" };
-const REGRA = "Keep the original hand-made look: same paper, same strokes, same colors, same characters. Do not make it realistic, do not add text or new characters. Fixed camera. Motion: ";
-
 let pronta = null;
 const tabela = () => (pronta ??= q(`create table if not exists tv_testes (
   id uuid primary key default gen_random_uuid(), tarefa text, estado text not null default 'criando', criado timestamptz not null default now())`).catch((e) => { pronta = null; throw e; }));
-const runway = (caminho, dados) => fetch("https://api.dev.runwayml.com/v1/" + caminho, {
-  method: dados ? "POST" : "GET", signal: AbortSignal.timeout(25000),
-  headers: { authorization: "Bearer " + process.env.RUNWAYML_API_SECRET, "X-Runway-Version": "2024-11-06", "content-type": "application/json" },
-  body: dados ? JSON.stringify(dados) : undefined
-});
 const usados = async () => Number((await q("select count(*)::int as n from tv_testes where estado <> 'falhou'"))[0].n);
 
 export default async function handler(req, res) {
   if (ORIGINS.includes(req.headers.origin)) res.setHeader("Access-Control-Allow-Origin", req.headers.origin);
   res.setHeader("Vary", "Origin"); res.setHeader("Cache-Control", "no-store");
   if (req.method === "OPTIONS") {
-    res.setHeader("Access-Control-Allow-Methods", "POST, OPTIONS"); res.setHeader("Access-Control-Allow-Headers", "content-type, authorization"); res.setHeader("Access-Control-Max-Age", "86400");
+    res.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS"); res.setHeader("Access-Control-Allow-Headers", "content-type, authorization"); res.setHeader("Access-Control-Max-Age", "86400");
     return res.status(204).end();
   }
   try {
+    if (req.method === "GET") return res.json(await vitrine());
     if (req.method !== "POST") return fail(res, 405, "Método inválido.");
+    const b = body(req);
+    if (b.conta) return await cliente(b, res);
     if (!isOwner(req)) return fail(res, 401, "Entre com a senha do painel.");
-    const b = body(req); await tabela();
+    await tabela();
     if (b.action === "estado") return res.json({ ligada: !!process.env.RUNWAYML_API_SECRET, usados: await usados(), limite: TESTES });
     if (!process.env.RUNWAYML_API_SECRET) return fail(res, 503, "Falta a chave da Runway na Vercel (RUNWAYML_API_SECRET). Nada foi gasto.");
 
