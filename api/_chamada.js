@@ -1,4 +1,5 @@
-// Chamada de vídeo do CSL: só apresenta um celular ao outro. O vídeo e a conversa vão direto entre os dois e nunca passam aqui.
+// Chamada de vídeo do CSL: só apresenta um celular ao outro. O vídeo e a conversa vão direto entre os dois e não passam aqui.
+// Quando a ligação direta não fecha, só o texto passa por aqui. Todo recado chega cifrado com uma chave que está no link e não vem para o servidor.
 // Opcional, para redes em que a ligação direta não fecha: CSL_TURN_ID e CSL_TURN_TOKEN (Cloudflare Realtime TURN).
 import { q, fail } from "./_lib.js";
 let ready = null;
@@ -33,7 +34,7 @@ export async function chamada(b, res, quem, allow) {
   }
   if (b.op === "manda") {
     const corpo = JSON.stringify(b.corpo ?? null); if (corpo.length > 24000) return fail(res, 400, "Recado grande demais.");
-    const [n] = await q("select count(*)::int as n from csl_recados where sala = $1", [b.sala]); if (n.n >= 150) return fail(res, 429, "Muitos recados.");
+    const [n] = await q("select count(*)::int as n from csl_recados where sala = $1", [b.sala]); if (n.n >= 300) return fail(res, 429, "Muitos recados.");
     await q("insert into csl_recados (sala, eu, para, corpo) values ($1, $2, $3, $4)", [b.sala, b.eu, /^[a-z0-9]{8,16}$/.test(b.para || "") ? b.para : null, corpo]);
     return res.json({ ok: true });
   }
@@ -42,7 +43,10 @@ export async function chamada(b, res, quem, allow) {
     const l = await q("select id::text, eu, corpo from csl_recados where sala = $1 and id > $2::bigint and eu <> $3 and (para is null or para = $3) order by id limit 20", [b.sala, String(b.de), b.eu]);
     return res.json({ l: l.map(x => ({ id: x.id, eu: x.eu, corpo: JSON.parse(x.corpo) })) });
   }
-  if (b.op === "limpa") { await q("delete from csl_recados where sala = $1 and at < now() - interval '3 seconds'", [b.sala]); return res.json({ ok: true }); } // ligou: apaga os recados
+  if (b.op === "limpa") { // apaga o que este lado já recebeu
+    if (!/^\d{1,18}$/.test(String(b.de))) return fail(res, 400, "Chamada inválida.");
+    await q("delete from csl_recados where sala = $1 and id <= $2::bigint and eu <> $3", [b.sala, String(b.de), b.eu]); return res.json({ ok: true });
+  }
   return fail(res, 400, "Chamada inválida.");
 }
 // Chamadas em que ninguém entrou: apagadas todo dia pela tarefa diária
