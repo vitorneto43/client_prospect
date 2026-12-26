@@ -1,3 +1,4 @@
+import { limpaChamadas } from "./_chamada.js";
 import crypto from "node:crypto";
 import { q, body, fail, signToken, verifyToken, hashPassword, checkPassword, sendMail } from "./_lib.js";
 import { allow, visitor, isOwner, blocked, schema as veigaSchema } from "./veiga.js";
@@ -249,7 +250,7 @@ export default async function handler(req, res) {
     if (req.method === "GET" && url.has("chave")) return res.json({ key: publicKey() });
     await schema();
     // Todo dia, sozinho (vercel.json). Pode ser chamado por qualquer um: não mostra nada e respeita o intervalo.
-    if (req.method === "GET" && /^vercel-cron\//.test(String(req.headers["user-agent"] || ""))) { await scan(20); return res.json({ ok: true }); }
+    if (req.method === "GET" && /^vercel-cron\//.test(String(req.headers["user-agent"] || ""))) { await limpaChamadas().catch(e => console.error("csl", e.message)); await scan(20); return res.json({ ok: true }); }
 
     /* ---------- público ---------- */
     if (req.method === "GET" && url.has("codigo")) {

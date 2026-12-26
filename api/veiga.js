@@ -3,6 +3,7 @@ import { q, body, fail, signToken, verifyToken, phoneInfo } from "./_lib.js";
 import { free, baseMonth } from "./search.js";
 import { review } from "./_phones.js";
 import { readSite } from "./enrich.js";
+import { chamada } from "./_chamada.js";
 
 // Veiguinha Vendedor: recebe os interessados do chat de veigasoftwares.com.br e alimenta o painel de vendas.
 // Fica neste projeto só para aproveitar o banco grátis; as tabelas (vs_*) são separadas das do Client Prospect.
@@ -110,6 +111,7 @@ export default async function handler(req, res) {
   try {
     const b = req.method === "POST" ? body(req) : {};
     if (!["GET", "POST"].includes(req.method)) return fail(res, 405, "Método inválido.");
+    if (b.action === "csl") return await chamada(b, res, visitor(req), allow);
     await schema();
 
     /* ---------- público: chat do site ---------- */
